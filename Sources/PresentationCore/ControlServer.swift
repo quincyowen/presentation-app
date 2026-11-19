@@ -1,0 +1,379 @@
+import CryptoKit
+import Foundation
+
+public protocol ShowControl: AnyObject {
+    func apiStatus() -> [String: Any]
+    func apiLive() -> [String: Any]
+    func apiNext()
+    func apiPrevious()
+    func apiGo(slide: Int)
+    func apiClearLayer(_ name: String)
+    func apiClearAll()
+    func apiOutputs() -> [[String: Any]]
+    func apiAddOutput(_ body: [String: Any]) throws -> [String: Any]
+    func apiRemoveOutput(_ id: UUID)
+    func apiApplyPreset(output: UUID, name: String) throws
+    func apiPresets() -> [[String: Any]]
+    func apiSetTransition(layer: String, kind: String, duration: Double)
+    func apiSources() -> [[String: Any]]
+    func apiSetLiveInput(_ body: [String: Any]) throws
+    func apiAudioPlay(fadeIn: Double, bed: Bool)
+    func apiAudioStop(fadeOut: Double)
+    func apiAudioDevices() -> [[String: Any]]
+    func apiSetAudioDevice(_ id: UInt32)
+    func apiSetText(layer: String, text: String)
+    func apiSetMask(enabled: Bool, inset: Double)
+    func apiSetColor(layer: String, color: RGBAColor)
+    func apiFireCue(_ id: String) throws
+    func apiPlugins() -> [[String: Any]]
+    func apiShutdown()
+}
+
+public struct ControlResponse {
+    var status: Int
+    var json: Any
+    var extraHeaders: [String: String] = [:]
+
+    static func ok(_ json: Any) -> ControlResponse { ControlResponse(status: 200, json: json) }
+    static func error(_ status: Int, _ message: String) -> ControlResponse {
+        ControlResponse(status: status, json: ["error": message])
+    }
+}
+
+public final class ControlRouter {
+    public weak var control: ShowControl?
+    var socketCount: () -> Int = { 0 }
+
+    public init() {}
+
+    func handle(method: String, path: String, body: Data) -> ControlResponse {
+        guard let control else {
+            return .error(503, "Show control is not attached")
+        }
+        let parts = path.split(separator: "?").first.map(String.init) ?? path
+        let segments = parts.split(separator: "/").map(String.init)
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        do {
+            if method == "GET" && segments == ["v1", "status"] {
+                var status = control.apiStatus()
+                status["websocketClients"] = socketCount()
+                return .ok(status)
+            }
+            if method == "GET" && segments == ["v1", "live"] { return .ok(control.apiLive()) }
+            if method == "POST" && segments == ["v1", "next"] { control.apiNext(); return .ok(control.apiLive()) }
+            if method == "POST" && segments == ["v1", "previous"] { control.apiPrevious(); return .ok(control.apiLive()) }
+            if method == "POST" && segments == ["v1", "go"] {
+                control.apiGo(slide: intValue(json["slide"]) ?? intValue(json["index"]) ?? 0)
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "clear"] { control.apiClearAll(); return .ok(control.apiLive()) }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "clear" {
+                control.apiClearLayer(segments[2]); return .ok(control.apiLive())
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "transition" {
+                let kind = json["kind"] as? String ?? "cut"
+                let duration = doubleValue(json["duration"]) ?? 0
+                control.apiSetTransition(layer: segments[2], kind: kind, duration: duration)
+                return .ok(["layer": segments[2], "kind": kind, "duration": duration])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "text" {
+                control.apiSetText(layer: segments[2], text: json["text"] as? String ?? "")
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "color" {
+                let color = RGBAColor(r: doubleValue(json["r"]) ?? 0, g: doubleValue(json["g"]) ?? 0, b: doubleValue(json["b"]) ?? 0, a: doubleValue(json["a"]) ?? 1)
+                control.apiSetColor(layer: segments[2], color: color)
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "mask"] {
+                control.apiSetMask(enabled: json["enabled"] as? Bool ?? true, inset: doubleValue(json["inset"]) ?? 0.08)
+                return .ok(control.apiLive())
+            }
+            if method == "GET" && segments == ["v1", "outputs"] { return .ok(["outputs": control.apiOutputs()]) }
+            if method == "POST" && segments == ["v1", "outputs"] { return .ok(try control.apiAddOutput(json)) }
+            if method == "DELETE" && segments.count == 3 && segments[0] == "v1" && segments[1] == "outputs" {
+                guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
+                control.apiRemoveOutput(uuid)
+                return .ok(["removed": segments[2]])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "outputs" && segments[3] == "preset" {
+                guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
+                try control.apiApplyPreset(output: uuid, name: json["name"] as? String ?? "")
+                return .ok(control.apiOutputs())
+            }
+            if method == "GET" && segments == ["v1", "presets"] { return .ok(["presets": control.apiPresets()]) }
+            if method == "GET" && segments == ["v1", "inputs", "sources"] { return .ok(["sources": control.apiSources()]) }
+            if method == "POST" && segments == ["v1", "inputs", "live"] {
+                try control.apiSetLiveInput(json)
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "audio", "play"] {
+                control.apiAudioPlay(fadeIn: doubleValue(json["fadeIn"]) ?? 0.4, bed: json["bed"] as? Bool ?? false)
+                return .ok(control.apiStatus())
+            }
+            if method == "POST" && segments == ["v1", "audio", "stop"] {
+                control.apiAudioStop(fadeOut: doubleValue(json["fadeOut"]) ?? 0.4)
+                return .ok(control.apiStatus())
+            }
+            if method == "GET" && segments == ["v1", "audio", "devices"] { return .ok(["devices": control.apiAudioDevices()]) }
+            if method == "POST" && segments == ["v1", "audio", "device"] {
+                control.apiSetAudioDevice(UInt32(intValue(json["id"]) ?? 0))
+                return .ok(["devices": control.apiAudioDevices()])
+            }
+            if method == "GET" && segments == ["v1", "cues"] {
+                return .ok(["cues": CueLibrary.all.map { ["id": $0.id, "name": $0.name, "detail": $0.detail] }])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "cues" && segments[3] == "fire" {
+                try control.apiFireCue(segments[2])
+                return .ok(control.apiLive())
+            }
+            if method == "GET" && segments == ["v1", "plugins"] { return .ok(["plugins": control.apiPlugins()]) }
+            if method == "POST" && segments == ["v1", "shutdown"] {
+                control.apiShutdown()
+                return .ok(["shuttingDown": true])
+            }
+            return .error(404, "No route for \(method) \(parts)")
+        } catch {
+            return .error(400, error.localizedDescription)
+        }
+    }
+
+    private func intValue(_ value: Any?) -> Int? {
+        if let int = value as? Int { return int }
+        if let double = value as? Double { return Int(double) }
+        if let string = value as? String { return Int(string) }
+        return nil
+    }
+
+    private func doubleValue(_ value: Any?) -> Double? {
+        if let double = value as? Double { return double }
+        if let int = value as? Int { return Double(int) }
+        if let string = value as? String { return Double(string) }
+        return nil
+    }
+}
+
+public final class ControlServer {
+    public let router: ControlRouter
+    private var listenFD: Int32 = -1
+    private let clients = ClientList()
+    private var acceptThread: Thread?
+    var onListening: ((UInt16) -> Void)?
+
+    public init(router: ControlRouter) {
+        self.router = router
+        router.socketCount = { [clients] in clients.count }
+    }
+
+    public func start(preferredPort: UInt16) throws -> UInt16 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        if fd < 0 { throw POSIXError(.ECONNREFUSED) }
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var bound: UInt16 = 0
+        var lastError: Error = POSIXError(.EADDRINUSE)
+        for port in preferredPort..<(preferredPort + 20) {
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = port.bigEndian
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if result == 0 {
+                bound = port
+                break
+            }
+            lastError = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EADDRINUSE)
+        }
+        if bound == 0 {
+            close(fd)
+            throw lastError
+        }
+        if listen(fd, 32) != 0 {
+            close(fd)
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ECONNREFUSED)
+        }
+        listenFD = fd
+        let thread = Thread { [weak self] in self?.acceptLoop() }
+        thread.name = "presentation.control"
+        thread.start()
+        acceptThread = thread
+        onListening?(bound)
+        return bound
+    }
+
+    public func stop() {
+        if listenFD >= 0 {
+            close(listenFD)
+            listenFD = -1
+        }
+        clients.closeAll()
+    }
+
+    public func broadcast(_ object: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object) else { return }
+        let frame = WebSocketCodec.serverText(data)
+        clients.writeAll(frame)
+    }
+
+    private func acceptLoop() {
+        while listenFD >= 0 {
+            var address = sockaddr_in()
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let client = withUnsafeMutablePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    accept(listenFD, $0, &length)
+                }
+            }
+            if client < 0 {
+                if listenFD < 0 || errno == EBADF { break }
+                continue
+            }
+            Thread { [weak self] in
+                self?.handle(client: client)
+            }.start()
+        }
+    }
+
+    private func handle(client: Int32) {
+        defer { close(client) }
+        var buffer = Data()
+        var tmp = [UInt8](repeating: 0, count: 8192)
+        while true {
+            let count = read(client, &tmp, tmp.count)
+            if count <= 0 { return }
+            buffer.append(tmp, count: count)
+            guard let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) else {
+                if buffer.count > 1024 * 1024 { return }
+                continue
+            }
+            let headerData = buffer.subdata(in: buffer.startIndex..<headerEnd.lowerBound)
+            guard let headerText = String(data: headerData, encoding: .utf8) else { return }
+            let contentLength = headerValue("Content-Length", headerText).flatMap(Int.init) ?? 0
+            let bodyStart = headerEnd.upperBound
+            if buffer.count < bodyStart + contentLength {
+                continue
+            }
+            let body = buffer.subdata(in: bodyStart..<(bodyStart + contentLength))
+            let lines = headerText.split(separator: "\r\n", omittingEmptySubsequences: false)
+            let request = lines.first?.split(separator: " ") ?? []
+            guard request.count >= 2 else { return }
+            let method = String(request[0])
+            let path = String(request[1])
+            if path == "/v1/events", headerValue("Upgrade", headerText)?.lowercased() == "websocket" {
+                guard let key = headerValue("Sec-WebSocket-Key", headerText) else { return }
+                let handshake = WebSocketCodec.handshake(key: key)
+                _ = handshake.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+                clients.add(client)
+                readWebSocket(client: client)
+                clients.remove(client)
+                return
+            }
+            let response = router.handle(method: method, path: path, body: body)
+            let payload = (try? JSONSerialization.data(withJSONObject: response.json)) ?? Data("{}".utf8)
+            var head = "HTTP/1.1 \(response.status) \(statusText(response.status))\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n"
+            for (key, value) in response.extraHeaders {
+                head += "\(key): \(value)\r\n"
+            }
+            head += "\r\n"
+            _ = head.data(using: .utf8)?.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+            _ = payload.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+            return
+        }
+    }
+
+    private func readWebSocket(client: Int32) {
+        var tmp = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = read(client, &tmp, tmp.count)
+            if count <= 0 { return }
+            if count >= 2 {
+                let opcode = tmp[0] & 0x0F
+                if opcode == 0x8 { return }
+                if opcode == 0x9 {
+                    var pong = tmp
+                    pong[0] = 0x8A
+                    _ = write(client, pong, count)
+                }
+            }
+        }
+    }
+
+    private func headerValue(_ name: String, _ header: String) -> String? {
+        for line in header.split(separator: "\r\n") {
+            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2, parts[0].caseInsensitiveCompare(name) == .orderedSame {
+                return parts[1]
+            }
+        }
+        return nil
+    }
+
+    private func statusText(_ status: Int) -> String {
+        switch status {
+        case 200: return "OK"
+        case 400: return "Bad Request"
+        case 404: return "Not Found"
+        case 503: return "Unavailable"
+        default: return "OK"
+        }
+    }
+}
+
+private final class ClientList {
+    private let lock = NSLock()
+    private var fds: [Int32] = []
+    var count: Int { lock.lock(); defer { lock.unlock() }; return fds.count }
+    func add(_ fd: Int32) { lock.lock(); fds.append(fd); lock.unlock() }
+    func remove(_ fd: Int32) { lock.lock(); fds.removeAll { $0 == fd }; lock.unlock() }
+    func writeAll(_ data: Data) {
+        lock.lock()
+        let snapshot = fds
+        lock.unlock()
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            for fd in snapshot {
+                _ = write(fd, base, data.count)
+            }
+        }
+    }
+    func closeAll() {
+        lock.lock()
+        let snapshot = fds
+        fds.removeAll()
+        lock.unlock()
+        snapshot.forEach { close($0) }
+    }
+}
+
+public enum WebSocketCodec {
+    public static func handshake(key: String) -> Data {
+        let magic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        let digest = Insecure.SHA1.hash(data: Data((key + magic).utf8))
+        let accept = Data(digest).base64EncodedString()
+        let text = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n"
+        return Data(text.utf8)
+    }
+
+    public static func serverText(_ payload: Data) -> Data {
+        var frame = Data([0x81])
+        let count = payload.count
+        if count < 126 {
+            frame.append(UInt8(count))
+        } else if count < 65536 {
+            frame.append(126)
+            frame.append(UInt8((count >> 8) & 0xFF))
+            frame.append(UInt8(count & 0xFF))
+        } else {
+            frame.append(127)
+            var length = UInt64(count).bigEndian
+            withUnsafeBytes(of: &length) { frame.append(contentsOf: $0) }
+        }
+        frame.append(payload)
+        return frame
+    }
+}

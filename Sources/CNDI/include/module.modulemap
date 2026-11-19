@@ -1,0 +1,4 @@
+module CNDI {
+    header "pa_ndi.h"
+    export *
+}

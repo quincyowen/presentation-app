@@ -1,0 +1,231 @@
+openapi: 3.0.3
+info:
+  title: Presentation control API
+  version: 0.1.0
+  description: Local control of the presentation engine. Bind is 127.0.0.1. Companion, Stream Deck, and OSC should sit on this API.
+servers:
+  - url: http://127.0.0.1:8742
+paths:
+  /v1/status:
+    get:
+      summary: Compositor and output status
+      responses:
+        "200":
+          description: fps, GPU time, CPU, per-output counters, live-input latency
+  /v1/live:
+    get:
+      summary: Preview, Live, and which layers are cleared
+      responses:
+        "200":
+          description: Live state
+  /v1/next:
+    post:
+      summary: Advance one slide
+      responses:
+        "200":
+          description: Updated live state
+  /v1/previous:
+    post:
+      summary: Go back one slide
+      responses:
+        "200":
+          description: Updated live state
+  /v1/go:
+    post:
+      summary: Take a slide live
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slide:
+                  type: integer
+                  description: Zero-based index
+      responses:
+        "200":
+          description: Updated live state
+  /v1/clear:
+    post:
+      summary: Clear every layer and fade audio out
+      responses:
+        "200":
+          description: Updated live state
+  /v1/layers/{layer}/clear:
+    post:
+      summary: Clear one layer
+      parameters:
+        - name: layer
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [screenColor, background, liveInput, slide, announcements, overlay, lowerThird, messages, mask, audio]
+      responses:
+        "200":
+          description: Updated live state
+  /v1/layers/{layer}/transition:
+    post:
+      summary: Set the transition hook for a layer
+      parameters:
+        - name: layer
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum: [cut, dissolve, wipe]
+                duration:
+                  type: number
+      responses:
+        "200":
+          description: The hook that was stored
+  /v1/outputs:
+    get:
+      summary: List outputs
+      responses:
+        "200":
+          description: Output list
+    post:
+      summary: Add an output
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                kind:
+                  type: string
+                  enum: [ndiFull, ndiHX3, virtualOutput, physicalDisplay, window, decklink, aja]
+                width: { type: integer }
+                height: { type: integer }
+                numerator: { type: integer }
+                denominator: { type: integer }
+                includeAlpha: { type: boolean }
+                alphaMode:
+                  type: string
+                  enum: [straight, premultiplied]
+                preset: { type: string }
+      responses:
+        "200":
+          description: The created output
+        "400":
+          description: HX3 without a licence, or a vendor SDK that is not linked
+  /v1/outputs/{id}:
+    delete:
+      summary: Remove an output
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Removed
+  /v1/outputs/{id}/preset:
+    post:
+      summary: Apply a named output preset
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+      responses:
+        "200":
+          description: Updated outputs
+  /v1/presets:
+    get:
+      summary: Named output presets
+      responses:
+        "200":
+          description: Preset list
+  /v1/inputs/sources:
+    get:
+      summary: NDI sources currently discovered
+      responses:
+        "200":
+          description: Source list
+  /v1/inputs/live:
+    post:
+      summary: Select the live-input source
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum: [none, ndi, avFoundation, virtualOutput, decklink, aja]
+                name: { type: string }
+                url: { type: string }
+      responses:
+        "200":
+          description: Updated live state
+  /v1/audio/play:
+    post:
+      summary: Play the audio-layer cue or bed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fadeIn: { type: number }
+                bed: { type: boolean }
+      responses:
+        "200":
+          description: Status
+  /v1/audio/stop:
+    post:
+      summary: Fade the audio layer out
+      responses:
+        "200":
+          description: Status
+  /v1/cues:
+    get:
+      summary: Built-in cues
+      responses:
+        "200":
+          description: Cue list
+  /v1/cues/{id}/fire:
+    post:
+      summary: Run a cue
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [clear-all, clear-lyrics, clear-lower-third, blackout]
+      responses:
+        "200":
+          description: Updated live state
+  /v1/plugins:
+    get:
+      summary: Output and input plugins, including unavailable vendor cards
+      responses:
+        "200":
+          description: Plugin probe results and macOS displays
+  /v1/events:
+    get:
+      summary: WebSocket of live-state changes
+      responses:
+        "101":
+          description: Upgrade to WebSocket. Text frames are the live-state JSON.

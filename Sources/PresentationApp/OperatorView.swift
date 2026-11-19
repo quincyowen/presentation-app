@@ -1,0 +1,326 @@
+import AppKit
+import CNDI
+import PresentationCore
+import SwiftUI
+
+struct OperatorView: View {
+    @ObservedObject var engine: Engine
+    @State private var showAdd = false
+    @State private var messageDraft = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            HStack(alignment: .top, spacing: 12) {
+                serviceList
+                previewPane
+                livePane
+            }
+            .padding(12)
+            controls
+            outputBar
+            statsBar
+        }
+        .background(Color(red: 0.08, green: 0.09, blue: 0.1))
+        .foregroundStyle(.white)
+        .sheet(isPresented: $showAdd) { AddOutputSheet(engine: engine) }
+        .onAppear { installKeys() }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Presentation").font(.title2.weight(.semibold))
+                Text("\(engine.plan.organizationName) · \(engine.plan.title)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(engine.statusLine).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var serviceList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Service").font(.headline)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                    ForEach(Array(engine.plan.slides.enumerated()), id: \.element.id) { index, slide in
+                        Button { engine.go(to: index) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(slide.sectionLabel).font(.caption.weight(.bold))
+                                Text(slide.lines.joined(separator: " ")).font(.caption).lineLimit(3)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(sectionColor(slide.sectionLabel).opacity(engine.liveIndex == index ? 0.9 : 0.35))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Picker("Lines", selection: $engine.linesPerSlide) {
+                Text("1").tag(1)
+                Text("2").tag(2)
+                Text("4").tag(4)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: engine.linesPerSlide) { _, value in engine.setLinesPerSlide(value) }
+        }
+        .frame(minWidth: 280, maxWidth: 360)
+    }
+
+    private var previewPane: some View { textPane(title: "Preview", slide: engine.plan.slides.indices.contains(engine.previewIndex) ? engine.plan.slides[engine.previewIndex] : nil) }
+    private var livePane: some View { textPane(title: "Live", slide: engine.plan.slides.indices.contains(engine.liveIndex) ? engine.plan.slides[engine.liveIndex] : nil) }
+
+    private func textPane(title: String, slide: PlanSlide?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            ZStack {
+                RoundedRectangle(cornerRadius: 12).fill(Color.black)
+                VStack(spacing: 8) {
+                    if let slide {
+                        Text(slide.itemTitle).font(.caption).foregroundStyle(.orange)
+                        Text(slide.lines.joined(separator: "\n")).font(.title3).multilineTextAlignment(.center)
+                        if let reference = slide.reference { Text(reference).font(.caption).foregroundStyle(.yellow) }
+                    }
+                }
+                .padding()
+            }
+            .frame(maxWidth: .infinity, minHeight: 220)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button("Previous") { engine.previous() }
+                Button("Next") { engine.next() }.keyboardShortcut(.defaultAction)
+                ForEach(LayerKind.allCases) { layer in
+                    Button(layer.title) { engine.clear(layer) }
+                        .background(engine.cleared.contains(layer) ? Color.clear : Color.red.opacity(0.75))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                Button("Clear all") { engine.clearAll() }
+            }
+            HStack {
+                Button("Show announcement") { engine.announcement = "Welcome"; engine.cleared.remove(.announcements); engine.objectWillChange.send() }
+                Button("Show overlay") { engine.overlay = engine.plan.organizationName; engine.cleared.remove(.overlay) }
+                TextField("Message", text: $messageDraft).frame(width: 220)
+                Button("Show message") { engine.message = messageDraft; engine.cleared.remove(.messages) }
+                Button("Mask edges") { engine.maskEnabled = true; engine.cleared.remove(.mask) }
+                Button("Audio cue") { engine.playCue() }
+                Button("Audio bed") { engine.playBed() }
+            }
+            HStack {
+                Text("Live input")
+                Picker("Input", selection: Binding(get: { engine.input.name }, set: { name in
+                    if name.isEmpty { engine.selectInput(kind: .none, name: "", url: "", deviceID: "") }
+                    else if let source = engine.sources.first(where: { cString($0.name) == name }) {
+                        engine.selectInput(kind: .ndi, name: name, url: cString(source.url), deviceID: "")
+                    }
+                })) {
+                    Text("None").tag("")
+                    ForEach(engine.sources, id: \.nameHash) { source in
+                        Text(cString(source.name)).tag(cString(source.name))
+                    }
+                }
+                .frame(maxWidth: 420)
+                Text(engine.stats.inputConnected ? "Receiving" : "Waiting").font(.caption)
+                Text(String(format: "latency %.1f ms", engine.stats.inputLatencyMilliseconds)).font(.caption)
+            }
+        }
+        .padding(.horizontal, 12)
+        .buttonStyle(.bordered)
+    }
+
+    private var outputBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Outputs").font(.headline)
+                Spacer()
+                Button("Add output") { showAdd = true }
+            }
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(engine.outputs) { output in
+                        VStack(alignment: .leading, spacing: 6) {
+                            SurfaceThumb(surface: engine.previewSurface(id: output.id), token: engine.frameToken, checkerboard: output.includeAlpha)
+                                .frame(width: 240, height: 135)
+                            Text("\(output.name) · \(output.kind.title)").font(.caption.weight(.semibold))
+                            Text("\(output.width)×\(output.height) \(output.frameRate.label) fps · \(output.presetName)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            if output.includeAlpha {
+                                Text("Alpha \(output.alphaMode.title)").font(.caption2)
+                            }
+                            Picker("Preset", selection: Binding(get: { output.presetName }, set: { name in try? engine.apply(preset: name, to: output.id) })) {
+                                ForEach(engine.presets) { preset in Text(preset.name).tag(preset.name) }
+                            }
+                            .labelsHidden()
+                            Button("Remove") { engine.removeOutput(output.id) }
+                        }
+                        .padding(8)
+                        .background(Color.white.opacity(0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+            if !engine.plugins.isEmpty {
+                Text(engine.plugins.map { "\($0.displayName): \($0.note)" }.joined(separator: "  ·  "))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+            Text("HX3: \(engine.hx3Status)").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(12)
+    }
+
+    private var statsBar: some View {
+        let text = String(
+            format: "Compositor %.1f fps   GPU %.2f ms   CPU %.0f%% process / %.0f%% system   drops %llu   input frames %llu drops %llu   audio %@",
+            engine.stats.fps,
+            engine.stats.gpuMilliseconds,
+            engine.processCPU,
+            engine.systemCPU,
+            engine.stats.dropped,
+            engine.stats.inputFrames,
+            engine.stats.inputDrops,
+            engine.audioPlaying ? "playing" : "stopped"
+        )
+        return Text(text)
+            .font(.caption.monospaced())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(Color.black.opacity(0.45))
+    }
+
+    private func sectionColor(_ label: String) -> Color {
+        let folded = label.lowercased()
+        if folded.contains("chorus") { return .orange }
+        if folded.contains("bridge") { return .green }
+        if folded.contains("scripture") { return .purple }
+        return .blue
+    }
+
+    private func installKeys() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            switch event.keyCode {
+            case 124, 49, 121: engine.next(); return nil
+            case 123, 116: engine.previous(); return nil
+            case 53: engine.clearAll(); return nil
+            default: return event
+            }
+        }
+    }
+}
+
+extension PASourceInfo {
+    var nameHash: String { cString(name) }
+    var nameString: String { cString(name) }
+    var urlString: String { cString(url) }
+}
+
+struct SurfaceThumb: NSViewRepresentable {
+    var surface: IOSurface?
+    var token: Int
+    var checkerboard: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = checkerboard ? NSColor.darkGray.cgColor : NSColor.black.cgColor
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        view.layer?.contents = surface
+        _ = token
+    }
+}
+
+private struct AddOutputSheet: View {
+    @ObservedObject var engine: Engine
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = "Output"
+    @State private var kind: OutputKind = .ndiFull
+    @State private var preset = "Audience"
+    @State private var alpha = false
+    @State private var alphaMode: AlphaMode = .straight
+    @State private var rate = "60"
+    @State private var display = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add output").font(.title3)
+            TextField("Name", text: $name)
+            Picker("Kind", selection: $kind) {
+                ForEach(OutputKind.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Preset", selection: $preset) {
+                ForEach(engine.presets) { Text($0.name).tag($0.name) }
+            }
+            Picker("Frame rate", selection: $rate) {
+                Text("60").tag("60")
+                Text("59.94").tag("59.94")
+                Text("30").tag("30")
+                Text("29.97").tag("29.97")
+            }
+            Toggle("Include alpha", isOn: $alpha)
+            Picker("Alpha type", selection: $alphaMode) {
+                ForEach(AlphaMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if kind == .physicalDisplay {
+                Picker("Display", selection: $display) {
+                    Text("Choose").tag("")
+                    ForEach(engine.displays) { Text("\($0.name) \($0.width)×\($0.height)").tag($0.id) }
+                }
+            }
+            if kind == .ndiHX3 { Text(engine.hx3Status).foregroundStyle(.orange) }
+            if kind == .decklink || kind == .aja {
+                Text("Shown as unavailable until the vendor SDK is linked. These cards are not macOS displays.")
+                    .font(.caption)
+            }
+            HStack {
+                Button("Cancel") { dismiss() }
+                Button("Add") { add() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
+    private func add() {
+        let fps: FrameRate
+        switch rate {
+        case "59.94": fps = .p5994
+        case "30": fps = .p30
+        case "29.97": fps = .p2997
+        default: fps = .p60
+        }
+        do {
+            _ = try engine.addOutput(
+                name: name,
+                kind: kind,
+                width: 1920,
+                height: 1080,
+                fps: fps,
+                alpha: alpha || preset == "Lower third",
+                alphaMode: alphaMode,
+                sourceName: name,
+                groups: "",
+                displayUUID: display.isEmpty ? nil : display,
+                presetName: preset,
+                timingMark: false
+            )
+            dismiss()
+        } catch {
+            engine.statusLine = error.localizedDescription
+            dismiss()
+        }
+    }
+}

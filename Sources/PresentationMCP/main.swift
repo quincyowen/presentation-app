@@ -1,0 +1,164 @@
+import Foundation
+
+struct RPC: Decodable {
+    var jsonrpc: String?
+    var id: RPCID?
+    var method: String?
+    var params: Params?
+}
+
+enum RPCID: Decodable {
+    case int(Int)
+    case string(String)
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let int = try? container.decode(Int.self) { self = .int(int); return }
+        self = .string(try container.decode(String.self))
+    }
+    var json: Any { switch self { case .int(let value): return value; case .string(let value): return value } }
+}
+
+struct Params: Decodable {
+    var name: String?
+    var arguments: [String: JSONValue]?
+}
+
+enum JSONValue: Decodable {
+    case string(String), number(Double), bool(Bool), object([String: JSONValue]), array([JSONValue]), null
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() { self = .null; return }
+        if let value = try? container.decode(Bool.self) { self = .bool(value); return }
+        if let value = try? container.decode(Double.self) { self = .number(value); return }
+        if let value = try? container.decode(String.self) { self = .string(value); return }
+        if let value = try? container.decode([String: JSONValue].self) { self = .object(value); return }
+        if let value = try? container.decode([JSONValue].self) { self = .array(value); return }
+        self = .null
+    }
+    var any: Any {
+        switch self {
+        case .string(let value): return value
+        case .number(let value): return value
+        case .bool(let value): return value
+        case .object(let value): return value.mapValues(\.any)
+        case .array(let value): return value.map(\.any)
+        case .null: return NSNull()
+        }
+    }
+}
+
+let tools: [[String: Any]] = [
+    tool("status", "Compositor, output, and input status"),
+    tool("live_state", "What is on Preview and Live"),
+    tool("next", "Advance to the next slide"),
+    tool("previous", "Go back one slide"),
+    tool("go_to_slide", "Take a slide live", ["slide": intSchema("Zero-based slide index")]),
+    tool("clear_layer", "Clear one layer", ["layer": stringSchema("screenColor, background, liveInput, slide, announcements, overlay, lowerThird, messages, mask, or audio")]),
+    tool("clear_all", "Clear every layer"),
+    tool("list_outputs", "List outputs"),
+    tool("add_output", "Add an output", ["name": stringSchema("Output name"), "kind": stringSchema("ndiFull, virtualOutput, physicalDisplay, window, ndiHX3, decklink, or aja")]),
+    tool("remove_output", "Remove an output", ["id": stringSchema("Output id")]),
+    tool("list_presets", "Named output presets"),
+]
+
+func tool(_ name: String, _ description: String, _ properties: [String: Any] = [:]) -> [String: Any] {
+    ["name": name, "description": description, "inputSchema": ["type": "object", "properties": properties]]
+}
+func stringSchema(_ description: String) -> [String: Any] { ["type": "string", "description": description] }
+func intSchema(_ description: String) -> [String: Any] { ["type": "integer", "description": description] }
+
+func port() -> Int {
+    if let env = ProcessInfo.processInfo.environment["PRESENTATION_PORT"], let value = Int(env) { return value }
+    let home = ProcessInfo.processInfo.environment["PRESENTATION_HOME"] ?? FileManager.default.currentDirectoryPath
+    let url = URL(fileURLWithPath: home).appendingPathComponent("run/port")
+    if let text = try? String(contentsOf: url), let value = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return value }
+    return 8742
+}
+
+func callAPI(method: String, path: String, body: [String: Any]?) -> String {
+    var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port())\(path)")!)
+    request.httpMethod = method
+    if let body {
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+    let semaphore = DispatchSemaphore(value: 0)
+    var result = "{\"error\":\"no response\"}"
+    URLSession.shared.dataTask(with: request) { data, _, error in
+        if let error { result = "{\"error\":\"\(error.localizedDescription)\"}" }
+        else if let data, let text = String(data: data, encoding: .utf8) { result = text }
+        semaphore.signal()
+    }.resume()
+    _ = semaphore.wait(timeout: .now() + 5)
+    return result
+}
+
+func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
+    switch name {
+    case "status": return callAPI(method: "GET", path: "/v1/status", body: nil)
+    case "live_state": return callAPI(method: "GET", path: "/v1/live", body: nil)
+    case "next": return callAPI(method: "POST", path: "/v1/next", body: [:])
+    case "previous": return callAPI(method: "POST", path: "/v1/previous", body: [:])
+    case "go_to_slide":
+        let slide = Int(arguments["slide"]?.any as? Double ?? 0)
+        return callAPI(method: "POST", path: "/v1/go", body: ["slide": slide])
+    case "clear_layer":
+        let layer = arguments["layer"]?.any as? String ?? "slide"
+        return callAPI(method: "POST", path: "/v1/layers/\(layer)/clear", body: [:])
+    case "clear_all": return callAPI(method: "POST", path: "/v1/clear", body: [:])
+    case "list_outputs": return callAPI(method: "GET", path: "/v1/outputs", body: nil)
+    case "add_output":
+        var body: [String: Any] = ["name": arguments["name"]?.any as? String ?? "Output", "kind": arguments["kind"]?.any as? String ?? "virtualOutput"]
+        return callAPI(method: "POST", path: "/v1/outputs", body: body)
+    case "remove_output":
+        return callAPI(method: "DELETE", path: "/v1/outputs/\(arguments["id"]?.any as? String ?? "")", body: nil)
+    case "list_presets": return callAPI(method: "GET", path: "/v1/presets", body: nil)
+    default: return "{\"error\":\"unknown tool\"}"
+    }
+}
+
+func respond(_ id: Any, _ result: Any) {
+    let object: [String: Any] = ["jsonrpc": "2.0", "id": id, "result": result]
+    if let data = try? JSONSerialization.data(withJSONObject: object), var text = String(data: data, encoding: .utf8) {
+        text += "\n"
+        FileHandle.standardOutput.write(Data(text.utf8))
+    }
+}
+
+func handle(_ message: Data) {
+    guard let rpc = try? JSONDecoder().decode(RPC.self, from: message), let method = rpc.method else { return }
+    let id = rpc.id?.json ?? 0
+    switch method {
+    case "initialize":
+        respond(id, ["protocolVersion": "2024-11-05", "capabilities": ["tools": [:]], "serverInfo": ["name": "presentation-app", "version": "0.1.0"]])
+    case "notifications/initialized", "initialized":
+        break
+    case "tools/list":
+        respond(id, ["tools": tools])
+    case "tools/call":
+        let name = rpc.params?.name ?? ""
+        let text = toolResult(name, rpc.params?.arguments ?? [:])
+        respond(id, ["content": [["type": "text", "text": text]], "isError": text.contains("\"error\"")])
+    case "ping":
+        respond(id, [:])
+    default:
+        respond(id, ["error": "unsupported method \(method)"])
+    }
+}
+
+var buffer = Data()
+let input = FileHandle.standardInput
+while true {
+    let chunk = input.availableData
+    if chunk.isEmpty { break }
+    buffer.append(chunk)
+    while let newline = buffer.firstIndex(of: 10) {
+        let line = buffer.subdata(in: buffer.startIndex..<newline)
+        buffer.removeSubrange(buffer.startIndex...newline)
+        if line.isEmpty { continue }
+        if let text = String(data: line, encoding: .utf8), text.lowercased().hasPrefix("content-length") {
+            continue
+        }
+        handle(line)
+    }
+}

@@ -1,0 +1,93 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import IOSurface
+import PresentationCore
+
+struct DisplayInfo: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var width: Int
+    var height: Int
+    var displayID: CGDirectDisplayID
+}
+
+enum DisplayCatalog {
+    static func current() -> [DisplayInfo] {
+        var count: UInt32 = 0
+        CGGetOnlineDisplayList(0, nil, &count)
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(max(count, 1)))
+        CGGetOnlineDisplayList(count, &ids, &count)
+        return ids.prefix(Int(count)).map { id in
+            let uuid: String
+            if let unmanaged = CGDisplayCreateUUIDFromDisplayID(id) {
+                let cf = unmanaged.takeRetainedValue()
+                uuid = CFUUIDCreateString(nil, cf) as String
+            } else {
+                uuid = "display-\(id)"
+            }
+            let bounds = CGDisplayBounds(id)
+            let screen = NSScreen.screens.first { screen in
+                (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
+            }
+            return DisplayInfo(
+                id: uuid,
+                name: screen?.localizedName ?? "Display \(id)",
+                width: Int(bounds.width),
+                height: Int(bounds.height),
+                displayID: id
+            )
+        }
+    }
+}
+
+final class OutputWindows {
+    private var windows: [UUID: NSWindow] = [:]
+
+    func sync(outputs: [OutputDescriptor], displays: [DisplayInfo], surface: (UUID) -> IOSurface?) {
+        let wanted = Set(outputs.filter { $0.enabled && ($0.kind == .physicalDisplay || $0.kind == .window) }.map(\.id))
+        for id in windows.keys where !wanted.contains(id) {
+            windows[id]?.close()
+            windows[id] = nil
+        }
+        for output in outputs where wanted.contains(output.id) {
+            let window = windows[output.id] ?? makeWindow(for: output, displays: displays)
+            windows[output.id] = window
+            window.contentView?.layer?.contents = surface(output.id)
+        }
+    }
+
+    func closeAll() {
+        windows.values.forEach { $0.close() }
+        windows.removeAll()
+    }
+
+    private func makeWindow(for output: OutputDescriptor, displays: [DisplayInfo]) -> NSWindow {
+        if output.kind == .physicalDisplay, let display = displays.first(where: { $0.id == output.displayUUID }),
+           let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID }) {
+            let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
+            window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            window.hidesOnDeactivate = false
+            window.isReleasedWhenClosed = false
+            window.ignoresMouseEvents = true
+            install(view: NSView(frame: screen.frame), in: window)
+            window.setFrame(screen.frame, display: true)
+            window.orderFrontRegardless()
+            return window
+        }
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 960, height: 540), styleMask: [.titled, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = output.name
+        window.isReleasedWhenClosed = false
+        install(view: NSView(frame: window.contentView?.bounds ?? .zero), in: window)
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    private func install(view: NSView, in window: NSWindow) {
+        view.wantsLayer = true
+        view.layer?.contentsGravity = .resizeAspect
+        view.layer?.backgroundColor = NSColor.black.cgColor
+        window.contentView = view
+    }
+}
