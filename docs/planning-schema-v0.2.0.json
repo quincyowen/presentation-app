@@ -484,6 +484,18 @@
           "default": false,
           "description": "Default false. When false, flats are normalized to the organization's preferred spelling (Sound Church: sharps and naturals, e.g. C# not Db). When true, keep the chart's original accidentals."
         },
+        "slide_breaks": {
+          "type": "array",
+          "description": "Presentation-owned. A new slide starts after this many lyric lines in the named section. A blank line or a --- / *** / === / [slide] marker in chart_text is the same break and is the text the editor saves. Clients that keep chart_text verbatim round-trip the breaks. This array is the same information for a client that stores breaks beside the chart. Key overrides by arrangement id plus chart_hash, and drop them when the chart text changes.",
+          "items": {
+            "type": "object",
+            "required": ["section", "after_line"],
+            "properties": {
+              "section": { "type": "string" },
+              "after_line": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
         "chart_hash": {
           "type": [
             "string",

@@ -71,6 +71,7 @@ struct BuildView: View {
                     Text("4").tag(4)
                 }
                 .pickerStyle(.segmented)
+                Text("A blank line or --- starts a new slide. Both are saved in the song file.").font(.caption2).foregroundStyle(.secondary)
                 TextEditor(text: $chart).font(.body.monospaced()).frame(minHeight: 180)
                     .scrollContentBackground(.hidden)
                     .background(Color.black.opacity(0.35))

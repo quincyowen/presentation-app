@@ -100,23 +100,27 @@ public enum PlanningBundle {
         let arrangementKey = arrangement?["id"] as? String ?? ""
         let perSlide = library.flatMap { SlideBreaks.load(arrangementID: arrangementKey, chart: chart, library: $0)?.linesPerSlide } ?? linesPerSlide
         let sections = arrangement?["sections"] as? [[String: Any]] ?? []
-        let parsed = ChartParser.sections(from: chart)
+        let marks = (arrangement?["slide_breaks"] as? [[String: Any]] ?? []).compactMap { row -> (section: String, afterLine: Int)? in
+            guard let section = row["section"] as? String, let after = row["after_line"] as? Int else { return nil }
+            return (section, after)
+        }
+        let parsed = ChartParser.apply(marks: marks, to: ChartParser.sectionChunks(from: chart))
         let byID = sectionBodies(parsed: parsed, declared: sections)
         let override = item["sequence_override"] as? [[String: Any]]
         let sequence = (override?.isEmpty == false ? override : arrangement?["sequence"] as? [[String: Any]]) ?? []
-        let ordered: [(String, [String])]
+        let ordered: [(String, [[String]])]
         if sequence.isEmpty {
-            ordered = parsed.map { ($0.label, $0.lines) }
+            ordered = parsed.map { ($0.label, $0.chunks) }
         } else {
             ordered = sequence.compactMap { entry in
                 guard let id = entry["section_id"] as? String, let body = byID[id] else { return nil }
                 return body
             }
         }
-        let source = ordered.isEmpty ? parsed.map { ($0.label, $0.lines) } : ordered
+        let source = ordered.isEmpty ? parsed.map { ($0.label, $0.chunks) } : ordered
         var slides: [PlanSlide] = []
         for section in source {
-            for group in ChartParser.reflow(section.1, perSlide: perSlide) {
+            for group in ChartParser.reflowChunks(section.1, perSlide: perSlide) {
                 slides.append(PlanSlide(id: UUID(), itemID: itemID, itemTitle: title, itemType: .song, sectionLabel: section.0, lines: group, reference: nil, itemIndex: itemIndex, songID: song["id"] as? String))
             }
         }
@@ -124,8 +128,8 @@ public enum PlanningBundle {
     }
 
     /// Match chart headers to declared sections. Arrangement chart text wins over section excerpts.
-    static func sectionBodies(parsed: [(label: String, lines: [String])], declared: [[String: Any]]) -> [String: (String, [String])] {
-        var result: [String: (String, [String])] = [:]
+    static func sectionBodies(parsed: [(label: String, chunks: [[String]])], declared: [[String: Any]]) -> [String: (String, [[String]])] {
+        var result: [String: (String, [[String]])] = [:]
         for section in declared {
             guard let id = section["id"] as? String else { continue }
             let label = section["label"] as? String ?? section["short"] as? String ?? "Section"
@@ -134,7 +138,7 @@ public enum PlanningBundle {
                     || ChartParser.normalizeHeader(header).compare(ChartParser.normalizeHeader(label), options: .caseInsensitive) == .orderedSame
             }
             if let match {
-                result[id] = (match.label, match.lines)
+                result[id] = (match.label, match.chunks)
             }
         }
         return result

@@ -129,6 +129,7 @@ public enum PlanEditor {
         if arrangements.isEmpty { arrangements = [["id": song.arrangementID]] }
         arrangements[0]["chart_text"] = song.chartText
         arrangements[0]["id"] = song.arrangementID
+        arrangements[0]["slide_breaks"] = ChartParser.slideBreakMarks(in: song.chartText).map { ["section": $0.section, "after_line": $0.afterLine] }
         object["arrangements"] = arrangements
         try AtomicFile.write(try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]), to: url)
         try SlideBreaks.save(SlideBreakOverride(arrangementID: song.arrangementID, chartHash: SlideBreaks.hash(chart: song.chartText), linesPerSlide: song.linesPerSlide), library: library)

@@ -101,6 +101,59 @@ final class OperatorLogicTests: XCTestCase {
 }
 
 final class BuildTests: XCTestCase {
+    func testBlankLineAndMarkerStartANewSlideAndRoundTrip() throws {
+        let chart = """
+        VERSE 1
+        Amazing grace
+        how sweet the sound
+
+        That saved a wretch
+        ---
+        like me
+        """
+        let chunks = ChartParser.sectionChunks(from: chart)
+        XCTAssertEqual(chunks.first?.chunks, [
+            ["Amazing grace", "how sweet the sound"],
+            ["That saved a wretch"],
+            ["like me"],
+        ])
+        XCTAssertEqual(ChartParser.reflowChunks(chunks[0].chunks, perSlide: 4).count, 3)
+        XCTAssertEqual(ChartParser.slideBreakMarks(in: chart).map(\.afterLine), [2, 3])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = LibraryLayout(root: root, workspaceSlug: "sunday-services")
+        try library.prepare()
+        let song = EditableSong(id: "song-1", title: "Grace", arrangementID: "arr-1", chartText: chart, linesPerSlide: 4)
+        try PlanEditor.saveSong(song, library: library)
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: library.songsDirectory.appendingPathComponent("song-1.json"))) as? [String: Any]
+        let arrangement = (saved?["arrangements"] as? [[String: Any]])?.first
+        XCTAssertEqual(arrangement?["chart_text"] as? String, chart)
+        let marks = arrangement?["slide_breaks"] as? [[String: Any]]
+        XCTAssertEqual(marks?.compactMap { $0["after_line"] as? Int }, [2, 3])
+        let flat = "VERSE 1\nOne\nTwo\nThree\nFour\n"
+        let bundle: [String: Any] = [
+            "organization": ["name": "Sample"],
+            "songs": [[
+                "id": "song-2",
+                "title": "Flat",
+                "arrangements": [[
+                    "id": "arr-2",
+                    "chart_text": flat,
+                    "slide_breaks": [["section": "VERSE 1", "after_line": 2]],
+                    "sections": [["id": "s1", "label": "VERSE 1"]],
+                    "sequence": [["section_id": "s1"]],
+                ]],
+            ]],
+            "plans": [[
+                "id": "plan-2",
+                "title": "Plan",
+                "items": [["id": "11111111-1111-4111-8111-111111111111", "type": "song", "title": "Flat", "song_id": "song-2", "arrangement_id": "arr-2", "position": 1]],
+            ]],
+        ]
+        let loaded = try PlanningBundle.load(data: try JSONSerialization.data(withJSONObject: bundle), linesPerSlide: 4, library: nil)
+        XCTAssertEqual(loaded.plan.slides.map(\.lines), [["One", "Two"], ["Three", "Four"]])
+        try? FileManager.default.removeItem(at: root)
+    }
+
     func testSlideBreakOverrideIsKeptOnlyForTheSameChart() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let library = LibraryLayout(root: root, workspaceSlug: "youth")

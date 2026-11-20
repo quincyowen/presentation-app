@@ -6,29 +6,82 @@ public enum ChartParser {
         return collapseSpaces(stripped)
     }
 
+    /// A blank line or a `---` / `***` / `===` / `[slide]` line starts a new slide. Headers still start a section.
+    public static func isSlideBreak(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed == "---" || trimmed == "***" || trimmed == "===" || trimmed.compare("[slide]", options: .caseInsensitive) == .orderedSame
+    }
+
     public static func sections(from chart: String) -> [(label: String, lines: [String])] {
-        var result: [(label: String, lines: [String])] = []
+        sectionChunks(from: chart).map { ($0.label, $0.chunks.flatMap { $0 }) }
+    }
+
+    /// Lyric groups between blank lines and explicit markers. A header starts a new section.
+    public static func sectionChunks(from chart: String) -> [(label: String, chunks: [[String]])] {
+        var result: [(label: String, chunks: [[String]])] = []
         var currentLabel = "Section"
-        var current: [String] = []
-        func flush() {
-            let lines = current.map(stripChords).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            if !lines.isEmpty {
-                result.append((currentLabel, lines))
-            }
-            current = []
+        var chunk: [String] = []
+        var chunks: [[String]] = []
+        func flushChunk() {
+            let lines = chunk.map(stripChords).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if !lines.isEmpty { chunks.append(lines) }
+            chunk = []
         }
-        for raw in chart.split(whereSeparator: \.isNewline) {
+        func flushSection() {
+            flushChunk()
+            if !chunks.isEmpty { result.append((currentLabel, chunks)) }
+            chunks = []
+        }
+        for raw in chart.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(raw).trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { continue }
+            if line.isEmpty || isSlideBreak(line) {
+                flushChunk()
+                continue
+            }
             if isHeader(line) {
-                flush()
+                flushSection()
                 currentLabel = normalizeHeader(line)
             } else {
-                current.append(line)
+                chunk.append(line)
             }
         }
-        flush()
+        flushSection()
         return result
+    }
+
+    /// Breaks stored beside the chart: after this many lyric lines in the section, start a new slide.
+    public static func slideBreakMarks(in chart: String) -> [(section: String, afterLine: Int)] {
+        sectionChunks(from: chart).flatMap { section in
+            var count = 0
+            var marks: [(String, Int)] = []
+            for (index, chunk) in section.chunks.enumerated() {
+                count += chunk.count
+                if index < section.chunks.count - 1 { marks.append((section.label, count)) }
+            }
+            return marks
+        }
+    }
+
+    /// Used when a Planning App bundle kept `slide_breaks` but the chart text has no blank lines.
+    public static func apply(marks: [(section: String, afterLine: Int)], to sections: [(label: String, chunks: [[String]])]) -> [(label: String, chunks: [[String]])] {
+        sections.map { section in
+            let cuts = marks.filter { $0.section.compare(section.label, options: .caseInsensitive) == .orderedSame }.map(\.afterLine).sorted()
+            guard section.chunks.count == 1, !cuts.isEmpty else { return section }
+            let lines = section.chunks[0]
+            var chunks: [[String]] = []
+            var start = 0
+            for after in cuts where after > start && after < lines.count {
+                chunks.append(Array(lines[start..<after]))
+                start = after
+            }
+            if start < lines.count { chunks.append(Array(lines[start..<lines.count])) }
+            let kept = chunks.filter { !$0.isEmpty }
+            return (section.label, kept.isEmpty ? section.chunks : kept)
+        }
+    }
+
+    public static func reflowChunks(_ chunks: [[String]], perSlide: Int) -> [[String]] {
+        chunks.flatMap { reflow($0, perSlide: perSlide) }
     }
 
     /// Splits lyric lines into slides. Extra lines become the next slide. Text is never squeezed onto one slide.
