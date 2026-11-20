@@ -6,8 +6,8 @@ extension Engine {
     func activeLibrary() -> LibraryLayout {
         var layout = LibraryLayout(root: home.appendingPathComponent("Library"), workspaceSlug: workspaceSlug)
         if let record = try? JSONDecoder().decode(WorkspaceRecord.self, from: Data(contentsOf: layout.workspaceFile)),
-           let folder = record.cloudFolder, !folder.isEmpty {
-            layout.workspaceDirectoryOverride = URL(fileURLWithPath: folder)
+           let folder = record.cloudFolder, let safe = SafePath.cloudFolder(folder) {
+            layout.workspaceDirectoryOverride = safe
         }
         return layout
     }
@@ -25,6 +25,10 @@ extension Engine {
 
     func switchWorkspace(to slug: String) {
         guard !sundayLock else { statusLine = "Sunday lock is on. Workspaces stay put until the lock is off."; return }
+        guard let slug = SafePath.storageID(slug) else {
+            statusLine = "That workspace name is not allowed."
+            return
+        }
         workspaceSlug = slug
         let library = LibraryLayout(root: home.appendingPathComponent("Library"), workspaceSlug: slug)
         try? library.prepare()
@@ -49,16 +53,23 @@ extension Engine {
         try? library.prepare()
         var record = (try? JSONDecoder().decode(WorkspaceRecord.self, from: Data(contentsOf: library.workspaceFile)))
             ?? WorkspaceRecord(slug: workspaceSlug, name: WorkspaceCatalog.name(for: workspaceSlug), cloudFolder: nil)
-        record.cloudFolder = path.isEmpty ? nil : path
+        if path.isEmpty {
+            record.cloudFolder = nil
+        } else if let folder = SafePath.cloudFolder(path) {
+            record.cloudFolder = folder.path
+        } else {
+            statusLine = "Choose a folder inside your home directory, /tmp, or an external drive."
+            return
+        }
         try? AtomicFile.write(record, to: library.workspaceFile)
-        cloudFolder = path
-        if !path.isEmpty {
-            let folder = URL(fileURLWithPath: path)
+        cloudFolder = record.cloudFolder ?? ""
+        if let saved = record.cloudFolder {
+            let folder = URL(fileURLWithPath: saved)
             try? FileManager.default.createDirectory(at: folder.appendingPathComponent("songs"), withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(at: folder.appendingPathComponent("plans"), withIntermediateDirectories: true)
         }
         startFolderWatch()
-        statusLine = path.isEmpty ? "This workspace is local only." : "Watching \(path). Changes to the live item wait for you."
+        statusLine = record.cloudFolder == nil ? "This workspace is local only." : "Watching \(record.cloudFolder ?? ""). Changes to the live item wait for you."
     }
 
     func saveSongDraft(_ song: EditableSong) {
@@ -104,8 +115,11 @@ extension Engine {
     }
 
     func exportServicePDF(to path: String) throws {
-        try ServicePDFExport.export(plan: plan, to: URL(fileURLWithPath: path))
-        statusLine = "Exported \(plan.slides.count) pages to \(path)"
+        guard let url = SafePath.exportPDF(path) else {
+            throw PluginError.unavailable("Export the PDF into your home folder, a temporary folder, or an external drive.")
+        }
+        try ServicePDFExport.export(plan: plan, to: url)
+        statusLine = "Exported \(plan.slides.count) pages to \(url.path)"
     }
 
     func syncPlanningApp() {
@@ -145,7 +159,9 @@ extension Engine {
             statusLine = "Enter the Planning Center client id and secret first."
             return
         }
-        guard let url = PlanningCenterAPI.authorizeURL(clientID: credentials.clientID) else { return }
+        let state = UUID().uuidString
+        planningCenterExpectedState = state
+        guard let url = PlanningCenterAPI.authorizeURL(clientID: credentials.clientID, state: state) else { return }
         listenForPlanningCenterCode()
         NSWorkspace.shared.open(url)
         statusLine = "Sign in with Planning Center in the browser."
@@ -212,12 +228,15 @@ extension Engine {
 
     func startFolderWatch() {
         watchState.source?.cancel()
+        watchState.source = nil
         let library = activeLibrary()
         let watchURL = cloudFolder.isEmpty ? library.workspaceDirectory : URL(fileURLWithPath: cloudFolder)
         guard FileManager.default.fileExists(atPath: watchURL.path) else { return }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: open(watchURL.path, O_EVTONLY), eventMask: [.write, .rename, .delete], queue: .main)
+        let fd = open(watchURL.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
         source.setEventHandler { [weak self] in self?.ingestFolderChanges() }
-        source.setCancelHandler { }
+        source.setCancelHandler { close(fd) }
         source.resume()
         watchState.source = source
     }
@@ -228,10 +247,12 @@ extension Engine {
             + ((try? FileManager.default.contentsOfDirectory(at: library.plansDirectory, includingPropertiesForKeys: nil)) ?? [])
         let live = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex] : nil
         var queued = false
+        var changed = false
         for file in files where file.pathExtension == "json" {
             let stamp = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast
             if let seen = watchState.seen[file.path], seen >= stamp { continue }
             watchState.seen[file.path] = stamp
+            changed = true
             if LiveChangeGate.affectsLiveItem(fileURL: file, liveItemID: live?.itemID.uuidString, liveSongID: live?.songID) {
                 let change = PendingLibraryChange(id: file.path, path: file.path, summary: "\(file.deletingPathExtension().lastPathComponent) changed on another machine.")
                 if !pendingChanges.contains(where: { $0.id == change.id }) {
@@ -242,7 +263,7 @@ extension Engine {
         }
         if queued {
             statusLine = "A change to the live item is waiting. Apply it when you are ready."
-        } else if !files.isEmpty {
+        } else if changed {
             reloadFromLibrary()
         }
     }
@@ -270,10 +291,18 @@ extension Engine {
             let response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nYou can return to Presentation.\n"
             _ = response.withCString { write(client, $0, strlen($0)) }
             close(client)
-            guard let code = text.split(separator: " ").dropFirst().first?.split(separator: "?").last,
-                  let query = code.split(separator: "&").first(where: { $0.hasPrefix("code=") }) else { return }
-            let value = String(query.dropFirst(5))
-            self?.exchangePlanningCenter(code: value)
+            guard let request = text.split(separator: "\n").first,
+                  let target = request.split(separator: " ").dropFirst().first,
+                  let query = target.split(separator: "?").dropFirst().first else { return }
+            var params: [String: String] = [:]
+            for pair in query.split(separator: "&") {
+                let bits = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                guard bits.count == 2 else { continue }
+                params[bits[0]] = bits[1].removingPercentEncoding ?? bits[1]
+            }
+            guard let code = params["code"], let state = params["state"],
+                  let expected = self?.planningCenterExpectedState, !expected.isEmpty, state == expected else { return }
+            self?.exchangePlanningCenter(code: code)
         }
     }
 
@@ -281,7 +310,7 @@ extension Engine {
         let credentials = loadPlanningCenter()
         var request = URLRequest(url: URL(string: PlanningCenterAPI.tokenRoot)!)
         request.httpMethod = "POST"
-        let body = "grant_type=authorization_code&code=\(code)&redirect_uri=\(PlanningCenterAPI.redirectURI.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&client_id=\(credentials.clientID)&client_secret=\(credentials.clientSecret)"
+        let body = "grant_type=authorization_code&code=\(formEncode(code))&redirect_uri=\(formEncode(PlanningCenterAPI.redirectURI))&client_id=\(formEncode(credentials.clientID))&client_secret=\(formEncode(credentials.clientSecret))"
         request.httpBody = body.data(using: .utf8)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
@@ -333,8 +362,8 @@ extension Engine {
     func loadSavedWorkspace() {
         if let data = try? Data(contentsOf: home.appendingPathComponent("Library/current-workspace.json")),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: String],
-           let slug = object["slug"] {
-            workspaceSlug = slug
+           let slug = object["slug"], let safe = SafePath.storageID(slug) {
+            workspaceSlug = safe
         }
         if let styles = try? JSONDecoder().decode(StyleLibrary.self, from: Data(contentsOf: activeLibrary().stylesFile)) {
             self.styles = styles
@@ -342,6 +371,12 @@ extension Engine {
         refreshBuildLists()
         startFolderWatch()
     }
+}
+
+private func formEncode(_ value: String) -> String {
+    var allowed = CharacterSet.alphanumerics
+    allowed.insert(charactersIn: "-._~")
+    return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
 }
 
 private var watchStateKey: UInt8 = 0

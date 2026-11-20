@@ -48,6 +48,7 @@ final class Engine: ObservableObject, ShowControl {
     @Published var planningCenterConnected = false
     @Published var sourceNotes: [String] = []
     @Published var cloudFolder = ""
+    var planningCenterExpectedState = ""
     @Published var powerpointKeepsPictures = true
     var operatorReady = false
     let launchedAt = Date()

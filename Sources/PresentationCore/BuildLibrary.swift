@@ -33,11 +33,19 @@ public enum SlideText {
         while let open = xml.range(of: "<a:t", range: search..<xml.endIndex) {
             guard let start = xml.range(of: ">", range: open.lowerBound..<xml.endIndex),
                   let end = xml.range(of: "</a:t>", range: start.upperBound..<xml.endIndex) else { break }
-            let text = String(xml[start.upperBound..<end.lowerBound]).replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = decode(String(xml[start.upperBound..<end.lowerBound])).trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { lines.append(text) }
             search = end.upperBound
         }
         return lines
+    }
+
+    private static func decode(_ text: String) -> String {
+        text.replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
     }
 }
 
@@ -48,7 +56,8 @@ public enum SlideBreaks {
     }
 
     public static func load(arrangementID: String, chart: String, library: LibraryLayout) -> SlideBreakOverride? {
-        let url = library.overridesDirectory.appendingPathComponent("\(arrangementID).json")
+        guard let safe = SafePath.storageID(arrangementID) else { return nil }
+        let url = library.overridesDirectory.appendingPathComponent("\(safe).json")
         guard let data = try? Data(contentsOf: url),
               let saved = try? JSONDecoder().decode(SlideBreakOverride.self, from: data),
               saved.chartHash == hash(chart: chart) else { return nil }
@@ -57,7 +66,8 @@ public enum SlideBreaks {
 
     public static func save(_ override: SlideBreakOverride, library: LibraryLayout) throws {
         try library.prepare()
-        try AtomicFile.write(override, to: library.overridesDirectory.appendingPathComponent("\(override.arrangementID).json"))
+        guard let safe = SafePath.storageID(override.arrangementID) else { throw StorageError.unsafeName }
+        try AtomicFile.write(override, to: library.overridesDirectory.appendingPathComponent("\(safe).json"))
     }
 }
 
@@ -111,7 +121,8 @@ public enum PlanEditor {
     }
 
     public static func saveSong(_ song: EditableSong, library: LibraryLayout) throws {
-        let url = library.songsDirectory.appendingPathComponent("\(song.id).json")
+        guard let safe = SafePath.storageID(song.id), SafePath.storageID(song.arrangementID) != nil else { throw StorageError.unsafeName }
+        let url = library.songsDirectory.appendingPathComponent("\(safe).json")
         var object = json(url) ?? ["id": song.id, "arrangements": [["id": song.arrangementID, "chart_format": "pco_inline"]]]
         object["title"] = song.title
         var arrangements = object["arrangements"] as? [[String: Any]] ?? []
@@ -169,12 +180,13 @@ public enum PlanEditor {
     }
 
     private static func firstPlan(in library: LibraryLayout) -> [String: Any]? {
-        let files = (try? FileManager.default.contentsOfDirectory(at: library.plansDirectory, includingPropertiesForKeys: nil)) ?? []
-        return files.first { $0.pathExtension == "json" }.flatMap(json)
+        PlanningBundle.newestJSON(in: library.plansDirectory).flatMap(json)
     }
 
     private static func write(_ plan: [String: Any], library: LibraryLayout) throws {
-        let id = plan["id"] as? String ?? UUID().uuidString
+        guard let id = SafePath.storageID(plan["id"] as? String ?? "") ?? SafePath.storageID(UUID().uuidString) else {
+            throw StorageError.unsafeName
+        }
         try library.prepare()
         try AtomicFile.write(try JSONSerialization.data(withJSONObject: plan, options: [.prettyPrinted, .sortedKeys]), to: library.plansDirectory.appendingPathComponent("\(id).json"))
     }

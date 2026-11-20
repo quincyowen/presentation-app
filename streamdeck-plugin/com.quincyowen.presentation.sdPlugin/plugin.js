@@ -34,7 +34,12 @@ socket.addEventListener('open', () => {
 	socket.send(JSON.stringify({ event: registerEvent, uuid }))
 })
 socket.addEventListener('message', (event) => {
-	const message = JSON.parse(event.data)
+	let message
+	try {
+		message = JSON.parse(event.data)
+	} catch {
+		return
+	}
 	if (message.event === 'keyDown') {
 		const path = routes[message.action]
 		if (path) call(path).catch((error) => console.error(error.message))

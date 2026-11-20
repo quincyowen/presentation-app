@@ -22,6 +22,7 @@ final class Compositor {
     private var blank: MTLTexture
     private var outputTargets: [UUID: OutputTarget] = [:]
     private var senderBuffers: [UUID: [MTLBuffer?]] = [:]
+    private var senderBufferAddresses: [UUID: [UInt]] = [:]
     private let statsLock = NSLock()
     private var statsSnapshot = CompositorStats()
     private var presentedInWindow: UInt64 = 0
@@ -445,14 +446,20 @@ final class Compositor {
         statsLock.lock()
         outputTargets[id] = nil
         senderBuffers[id] = nil
+        senderBufferAddresses[id] = nil
         statsLock.unlock()
     }
 
     private func buffer(for id: UUID, slot: Int, pointer: UnsafeMutableRawPointer, length: Int) -> MTLBuffer? {
+        guard slot >= 0, slot < 3 else { return nil }
         var slots = senderBuffers[id] ?? [nil, nil, nil]
-        if slots[slot] == nil {
+        var addresses = senderBufferAddresses[id] ?? [0, 0, 0]
+        let address = UInt(bitPattern: pointer)
+        if slots[slot] == nil || addresses[slot] != address {
             slots[slot] = device.makeBuffer(bytesNoCopy: pointer, length: length, options: .storageModeShared, deallocator: nil)
+            addresses[slot] = address
             senderBuffers[id] = slots
+            senderBufferAddresses[id] = addresses
         }
         return slots[slot]
     }

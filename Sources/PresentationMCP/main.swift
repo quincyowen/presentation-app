@@ -109,6 +109,8 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
         return callAPI(method: "POST", path: "/v1/go", body: ["slide": slide])
     case "clear_layer":
         let layer = arguments["layer"]?.any as? String ?? "slide"
+        let allowed = ["screenColor", "background", "liveInput", "slide", "announcements", "overlay", "lowerThird", "messages", "mask", "audio"]
+        guard allowed.contains(layer) else { return "{\"error\":\"unknown layer\"}" }
         return callAPI(method: "POST", path: "/v1/layers/\(layer)/clear", body: [:])
     case "clear_all": return callAPI(method: "POST", path: "/v1/clear", body: [:])
     case "list_outputs": return callAPI(method: "GET", path: "/v1/outputs", body: nil)

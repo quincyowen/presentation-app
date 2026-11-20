@@ -5,6 +5,7 @@ import PresentationCore
 
 enum OfficeImport {
     static func pptx(url: URL, library: LibraryLayout, includeBackground: Bool) throws -> [PlanSlide] {
+        try rejectUnsafeArchive(url)
         let unpacked = FileManager.default.temporaryDirectory.appendingPathComponent("pptx-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: unpacked, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: unpacked) }
@@ -48,6 +49,25 @@ enum OfficeImport {
         return slides
     }
 
+    private static func rejectUnsafeArchive(_ url: URL) throws {
+        let list = Process()
+        list.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        list.arguments = ["-l", url.path]
+        let pipe = Pipe()
+        list.standardOutput = pipe
+        list.standardError = Pipe()
+        try list.run()
+        list.waitUntilExit()
+        guard list.terminationStatus == 0 else { throw OfficeImportError.unreadable("That PowerPoint file could not be opened.") }
+        let listing = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let entries = ZipSafety.entries(fromListing: listing)
+        guard !entries.isEmpty else { throw OfficeImportError.unreadable("That PowerPoint file could not be opened.") }
+        let total = entries.reduce(0) { $0 + $1.bytes }
+        guard total <= ZipSafety.maxUncompressedBytes, entries.allSatisfy({ ZipSafety.isSafeEntry($0.name) }) else {
+            throw OfficeImportError.unreadable("That PowerPoint file was rejected.")
+        }
+    }
+
     private static func mediaImages(in root: URL) -> [URL] {
         let media = root.appendingPathComponent("ppt/media")
         let allowed = ["png", "jpg", "jpeg", "gif", "tif", "tiff"]
@@ -78,16 +98,20 @@ enum KeynoteImport {
         }
         let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("keynote-\(UUID().uuidString).pdf")
         let script = """
-        tell application "Keynote"
-          open POSIX file "\(url.path.replacingOccurrences(of: "\"", with: ""))"
-          delay 1
-          export front document to POSIX file "\(pdf.path)" as PDF
-          close front document saving no
-        end tell
+        on run argv
+          set inPath to item 1 of argv
+          set outPath to item 2 of argv
+          tell application "Keynote"
+            open POSIX file inPath
+            delay 1
+            export front document to POSIX file outPath as PDF
+            close front document saving no
+          end tell
+        end run
         """
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        task.arguments = ["-e", script]
+        task.arguments = ["-e", script, url.path, pdf.path]
         try task.run()
         task.waitUntilExit()
         guard task.terminationStatus == 0, FileManager.default.fileExists(atPath: pdf.path) else {

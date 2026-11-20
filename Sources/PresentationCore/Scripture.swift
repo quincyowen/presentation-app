@@ -161,6 +161,7 @@ public enum BibleLibrary {
     }
 
     public static func importXML(data: Data, into library: LibraryLayout) throws -> BibleTranslation {
+        guard data.count <= 80_000_000 else { throw BibleImportError.unreadable }
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             throw BibleImportError.unreadable
         }

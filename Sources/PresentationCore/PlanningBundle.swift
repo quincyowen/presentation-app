@@ -24,16 +24,16 @@ public enum PlanningBundle {
         if let library {
             try library.prepare()
             for song in songs {
-                guard let id = song["id"] as? String else { continue }
+                guard let id = song["id"] as? String, let safe = SafePath.storageID(id) else { continue }
+                let url = library.songsDirectory.appendingPathComponent("\(safe).json")
                 if song["deleted_at"] as? String != nil {
-                    let url = library.songsDirectory.appendingPathComponent("\(id).json")
                     try? FileManager.default.removeItem(at: url)
                     continue
                 }
-                try AtomicFile.write(jsonData(song), to: library.songsDirectory.appendingPathComponent("\(id).json"))
+                try AtomicFile.write(jsonData(song), to: url)
             }
-            if let id = planObject["id"] as? String {
-                try AtomicFile.write(jsonData(planObject), to: library.plansDirectory.appendingPathComponent("\(id).json"))
+            if let id = planObject["id"] as? String, let safe = SafePath.storageID(id) {
+                try AtomicFile.write(jsonData(planObject), to: library.plansDirectory.appendingPathComponent("\(safe).json"))
             }
         }
         let slides = slides(for: planObject, songs: songIndex, linesPerSlide: linesPerSlide, library: library)
@@ -47,8 +47,7 @@ public enum PlanningBundle {
     }
 
     public static func loadCached(library: LibraryLayout, linesPerSlide: Int) throws -> Loaded? {
-        let files = (try? FileManager.default.contentsOfDirectory(at: library.plansDirectory, includingPropertiesForKeys: nil)) ?? []
-        guard let planURL = files.first(where: { $0.pathExtension == "json" }) else { return nil }
+        guard let planURL = newestJSON(in: library.plansDirectory) else { return nil }
         let planObject = try JSONSerialization.jsonObject(with: Data(contentsOf: planURL)) as? [String: Any] ?? [:]
         var songs: [String: [String: Any]] = [:]
         let songFiles = (try? FileManager.default.contentsOfDirectory(at: library.songsDirectory, includingPropertiesForKeys: nil)) ?? []
@@ -139,6 +138,17 @@ public enum PlanningBundle {
             }
         }
         return result
+    }
+
+    static func newestJSON(in directory: URL) -> URL? {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
+        return files.filter { $0.pathExtension == "json" }.max { lhs, rhs in
+            let left = (try? lhs.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
+            let right = (try? rhs.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
+            if left == right { return lhs.lastPathComponent > rhs.lastPathComponent }
+            return left < right
+        }
     }
 
     private static func jsonData(_ object: [String: Any]) throws -> Data {

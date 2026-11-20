@@ -249,6 +249,7 @@ public final class ControlServer {
     public let router: ControlRouter
     private var listenFD: Int32 = -1
     private let clients = ClientList()
+    private let inflight = Inflight()
     private var acceptThread: Thread?
     var onListening: ((UInt16) -> Void)?
 
@@ -325,7 +326,12 @@ public final class ControlServer {
                 if listenFD < 0 || errno == EBADF { break }
                 continue
             }
+            if !inflight.enter(limit: 32) {
+                close(client)
+                continue
+            }
             Thread { [weak self] in
+                defer { self?.inflight.leave() }
                 self?.handle(client: client)
             }.start()
         }
@@ -339,13 +345,15 @@ public final class ControlServer {
             let count = read(client, &tmp, tmp.count)
             if count <= 0 { return }
             buffer.append(tmp, count: count)
+            if buffer.count > 8 * 1024 * 1024 + 64 * 1024 { return }
             guard let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) else {
-                if buffer.count > 1024 * 1024 { return }
+                if buffer.count > 64 * 1024 { return }
                 continue
             }
             let headerData = buffer.subdata(in: buffer.startIndex..<headerEnd.lowerBound)
             guard let headerText = String(data: headerData, encoding: .utf8) else { return }
             let contentLength = headerValue("Content-Length", headerText).flatMap(Int.init) ?? 0
+            if contentLength < 0 || contentLength > 8 * 1024 * 1024 { return }
             let bodyStart = headerEnd.upperBound
             if buffer.count < bodyStart + contentLength {
                 continue
@@ -413,6 +421,23 @@ public final class ControlServer {
         case 503: return "Unavailable"
         default: return "OK"
         }
+    }
+}
+
+private final class Inflight {
+    private let lock = NSLock()
+    private var count = 0
+    func enter(limit: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard count < limit else { return false }
+        count += 1
+        return true
+    }
+    func leave() {
+        lock.lock()
+        count = max(0, count - 1)
+        lock.unlock()
     }
 }
 

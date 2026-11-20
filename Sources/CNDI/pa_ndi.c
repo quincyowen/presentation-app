@@ -838,10 +838,13 @@ static int parse_attr_u64(const char *xml, const char *key, uint64_t *out) {
 
 static size_t video_payload_bytes(const NDIlib_video_frame_v2_t *frame) {
     if (!frame || frame->xres <= 0 || frame->yres <= 0) return 0;
+    if (frame->xres > 8192 || frame->yres > 8192) return 0;
     int stride = frame->line_stride_in_bytes;
     if (stride <= 0) {
         stride = frame->xres * 2;
     }
+    /* A remote sender can claim a stride that does not fit the frame it delivered. */
+    if (stride > frame->xres * 8) return 0;
     size_t bytes = (size_t)stride * (size_t)frame->yres;
     if (frame->FourCC == NDIlib_FourCC_video_type_UYVA) {
         bytes += (size_t)frame->xres * (size_t)frame->yres;
@@ -898,7 +901,8 @@ int pa_ndi_receiver_run(const char *shm_name) {
             break;
         }
         uint32_t generation = atomic_load(&header->source_generation);
-        if (!recv || generation != applied_generation || strcmp(applied_name, header->source_name) != 0) {
+        /* Generation is published after the name is written. Comparing the string here races that write. */
+        if (!recv || generation != applied_generation) {
             if (recv) {
                 g_ndi.recv_destroy(recv);
                 recv = NULL;

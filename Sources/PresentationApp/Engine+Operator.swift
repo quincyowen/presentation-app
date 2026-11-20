@@ -14,9 +14,14 @@ struct SundayLockRecord: Codable {
 }
 
 extension Engine {
-    var library: LibraryLayout { LibraryLayout(root: home.appendingPathComponent("Library")) }
+    var library: LibraryLayout { activeLibrary() }
 
     func bootstrapOperator() {
+        if let data = try? Data(contentsOf: home.appendingPathComponent("Library/current-workspace.json")),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+           let slug = object["slug"], let safe = SafePath.storageID(slug) {
+            workspaceSlug = safe
+        }
         do { try library.prepare() } catch {
             statusLine = error.localizedDescription
         }
@@ -142,8 +147,10 @@ extension Engine {
         onMain { self.checklist.map { ["id": $0.id, "title": $0.title, "ok": $0.ok, "detail": $0.detail] } }
     }
     func apiImportFile(_ path: String) throws {
+        guard let url = SafePath.importFile(path) else {
+            throw PluginError.unavailable("Import a .json, .xml, .pdf, .pptx, or .key file from your home folder, a temporary folder, or an external drive.")
+        }
         try onMain {
-            let url = URL(fileURLWithPath: path)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw PluginError.unavailable("No file at \(path)")
             }

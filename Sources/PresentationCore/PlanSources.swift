@@ -18,12 +18,18 @@ public struct PlanningAppSource: PlanSource {
     }
 
     public func exportURL(updatedSince: String?) -> URL? {
-        guard var components = URLComponents(string: baseURL) else { return nil }
-        if components.path.isEmpty || components.path == "/" {
-            components.path = "/v1/export"
-        } else if !components.path.hasSuffix("/v1/export") {
-            components.path = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1/export"
+        guard var components = URLComponents(string: baseURL),
+              components.scheme == "http" || components.scheme == "https",
+              let host = components.host, !host.isEmpty else { return nil }
+        var path = components.path
+        if !path.hasPrefix("/") { path = "/" + path }
+        if path == "/" {
+            path = "/v1/export"
+        } else if !path.hasSuffix("/v1/export") {
+            let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            path = "/" + trimmed + "/v1/export"
         }
+        components.path = path
         if let updatedSince, !updatedSince.isEmpty {
             components.queryItems = [URLQueryItem(name: "updated_since", value: updatedSince)]
         }
@@ -50,13 +56,14 @@ public enum PlanningCenterAPI {
     public static let servicesRoot = "https://api.planningcenteronline.com/services/v2"
     public static let redirectURI = "http://127.0.0.1:53682/oauth/callback"
 
-    public static func authorizeURL(clientID: String) -> URL? {
+    public static func authorizeURL(clientID: String, state: String) -> URL? {
         var components = URLComponents(string: authorizeRoot)
         components?.queryItems = [
             URLQueryItem(name: "client_id", value: clientID),
             URLQueryItem(name: "redirect_uri", value: redirectURI),
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "scope", value: "services"),
+            URLQueryItem(name: "state", value: state),
         ]
         return components?.url
     }

@@ -11,6 +11,8 @@ class PresentationInstance extends InstanceBase {
 		super(internal)
 		this.config = { host: '127.0.0.1', port: 8742 }
 		this.pollTimer = null
+		this.pollGeneration = 0
+		this.pollInFlight = false
 	}
 
 	async init(config) {
@@ -77,7 +79,12 @@ class PresentationInstance extends InstanceBase {
 					choices: ['screenColor', 'background', 'liveInput', 'slide', 'announcements', 'overlay', 'lowerThird', 'messages', 'mask', 'audio'].map((id) => ({ id, label: id })),
 				},
 			],
-			callback: async (event) => this.post(`/v1/layers/${event.options.layer}/clear`, {}),
+			callback: async (event) => {
+				const allowed = ['screenColor', 'background', 'liveInput', 'slide', 'announcements', 'overlay', 'lowerThird', 'messages', 'mask', 'audio']
+				const layer = String(event.options.layer || '')
+				if (!allowed.includes(layer)) return
+				await this.post(`/v1/layers/${layer}/clear`, {})
+			},
 		}
 		definitions.pick_look = {
 			name: 'Pick Look',
@@ -106,33 +113,48 @@ class PresentationInstance extends InstanceBase {
 
 	startPoll() {
 		if (this.pollTimer) clearInterval(this.pollTimer)
-		const tick = async () => {
-			try {
-				const response = await fetch(`${this.baseURL()}/v1/live`)
-				if (!response.ok) throw new Error(String(response.status))
-				const live = await response.json()
-				this.setVariableValues({
-					live_title: live.live?.title || '',
-					live_section: live.live?.section || '',
-					live_index: live.liveIndex ?? 0,
-					slide_count: live.slideCount ?? 0,
-				})
-				this.checkFeedbacks('has_program')
-				this.updateStatus(InstanceStatus.Ok)
-			} catch {
-				this.updateStatus(InstanceStatus.ConnectionFailure)
-			}
-		}
+		this.pollGeneration += 1
+		const tick = () => this.tick()
 		tick()
 		this.pollTimer = setInterval(tick, 1000)
 	}
 
+	async tick() {
+		const generation = this.pollGeneration
+		if (this.pollInFlight) return
+		this.pollInFlight = true
+		try {
+			const response = await fetch(`${this.baseURL()}/v1/live`)
+			if (!response.ok) throw new Error(String(response.status))
+			const live = await response.json()
+			if (generation !== this.pollGeneration) return
+			this.setVariableValues({
+				live_title: live.live?.title || '',
+				live_section: live.live?.section || '',
+				live_index: live.liveIndex ?? 0,
+				slide_count: live.slideCount ?? 0,
+			})
+			this.checkFeedbacks('has_program')
+			this.updateStatus(InstanceStatus.Ok)
+		} catch {
+			if (generation === this.pollGeneration) this.updateStatus(InstanceStatus.ConnectionFailure)
+		} finally {
+			this.pollInFlight = false
+			if (generation !== this.pollGeneration) this.tick()
+		}
+	}
+
 	async post(path, body) {
-		await fetch(`${this.baseURL()}${path}`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body ?? {}),
-		})
+		try {
+			const response = await fetch(`${this.baseURL()}${path}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body ?? {}),
+			})
+			if (!response.ok) this.updateStatus(InstanceStatus.ConnectionFailure)
+		} catch {
+			this.updateStatus(InstanceStatus.ConnectionFailure)
+		}
 		this.startPoll()
 	}
 }

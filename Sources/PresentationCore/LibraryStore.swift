@@ -15,7 +15,8 @@ public struct LibraryLayout {
     }
 
     public var workspacesDirectory: URL { root.appendingPathComponent("workspaces") }
-    public var workspaceDirectory: URL { workspaceDirectoryOverride ?? workspacesDirectory.appendingPathComponent(workspaceSlug) }
+    public var safeSlug: String { SafePath.storageID(workspaceSlug) ?? "sunday-services" }
+    public var workspaceDirectory: URL { workspaceDirectoryOverride ?? workspacesDirectory.appendingPathComponent(safeSlug) }
     public var songsDirectory: URL { workspaceDirectory.appendingPathComponent("songs") }
     public var plansDirectory: URL { workspaceDirectory.appendingPathComponent("plans") }
     public var mediaDirectory: URL { workspaceDirectory.appendingPathComponent("media") }
@@ -34,8 +35,8 @@ public struct LibraryLayout {
         }
         if !manager.fileExists(atPath: workspaceFile.path) {
             let record = WorkspaceRecord(
-                slug: workspaceSlug,
-                name: workspaceSlug.replacingOccurrences(of: "-", with: " ").capitalized,
+                slug: safeSlug,
+                name: safeSlug.replacingOccurrences(of: "-", with: " ").capitalized,
                 cloudFolder: nil
             )
             try AtomicFile.write(record, to: workspaceFile)
@@ -55,6 +56,65 @@ public struct WorkspaceRecord: Codable, Equatable {
         self.name = name
         self.cloudFolder = cloudFolder
         self.updatedAt = updatedAt
+    }
+}
+
+public enum SafePath {
+    /// File names that come from a plan, a song, or a workspace. Slashes and `..` are rejected.
+    public static func storageID(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...128).contains(trimmed.count), trimmed != ".", trimmed != ".." else { return nil }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        guard trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return trimmed
+    }
+
+    public static func allowedRoot(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
+        let roots = [home, "/tmp", "/private/tmp", "/Volumes"]
+        return roots.contains { root in path == root || path.hasPrefix(root + "/") }
+    }
+
+    /// A file the local API may read. The operator's open panel is not limited by this.
+    public static func importFile(_ path: String) -> URL? {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard ["json", "xml", "pdf", "pptx", "key", "kth"].contains(url.pathExtension.lowercased()) else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
+        let resolved = url.resolvingSymlinksInPath()
+        guard allowedRoot(resolved) else { return nil }
+        return resolved
+    }
+
+    public static func exportPDF(_ path: String) -> URL? {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard url.pathExtension.lowercased() == "pdf" else { return nil }
+        let parent = url.deletingLastPathComponent()
+        guard allowedRoot(parent) else { return nil }
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard allowedRoot(url.resolvingSymlinksInPath()) else { return nil }
+        }
+        return url
+    }
+
+    /// A folder the app may watch and write songs into. The home folder itself is not a workspace.
+    public static func cloudFolder(_ path: String) -> URL? {
+        guard !path.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+        guard allowedRoot(url) else { return nil }
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
+        if url.path == home || url.path == "/tmp" || url.path == "/private/tmp" || url.path == "/Volumes" { return nil }
+        return url
+    }
+}
+
+public enum StorageError: LocalizedError {
+    case unsafeName
+    public var errorDescription: String? {
+        switch self {
+        case .unsafeName: return "That name cannot be used as a file. Use letters, numbers, dots, or dashes."
+        }
     }
 }
 

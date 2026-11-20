@@ -149,6 +149,47 @@ final class BuildTests: XCTestCase {
         XCTAssertEqual(SlideText.runs(in: xml), ["Grace & peace", "Second line"])
     }
 
+    func testUnsafeIdsAndArchiveEntriesAreRejected() throws {
+        XCTAssertNil(SafePath.storageID("../.ssh/id_rsa"))
+        XCTAssertNil(SafePath.storageID("song/one"))
+        XCTAssertEqual(SafePath.storageID("song-1"), "song-1")
+        XCTAssertFalse(ZipSafety.isSafeEntry("../secret.txt"))
+        XCTAssertFalse(ZipSafety.isSafeEntry("/etc/passwd"))
+        XCTAssertTrue(ZipSafety.isSafeEntry("ppt/slides/slide1.xml"))
+        let listing = """
+          Length      Date    Time    Name
+        ---------  ---------- -----   ----
+             20  11-20-2026 12:00   ppt/slides/slide1.xml
+             10  11-20-2026 12:00   ../outside.txt
+        """
+        let entries = ZipSafety.entries(fromListing: listing)
+        XCTAssertEqual(entries.map(\.name), ["ppt/slides/slide1.xml", "../outside.txt"])
+        XCTAssertFalse(entries.allSatisfy { ZipSafety.isSafeEntry($0.name) })
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = LibraryLayout(root: root, workspaceSlug: "../Documents")
+        XCTAssertTrue(library.songsDirectory.path.contains("sunday-services"))
+        XCTAssertFalse(library.songsDirectory.path.contains("Documents"))
+        let escaped = """
+        {"organization":{"name":"X"},"songs":[{"id":"../../escape","title":"Bad","arrangements":[{"id":"a","chart_text":"VERSE 1\\nLine"}]}],"plans":[{"id":"plan-1","title":"Plan","items":[]}]}
+        """
+        try library.prepare()
+        _ = try PlanningBundle.load(data: Data(escaped.utf8), linesPerSlide: 2, library: library)
+        let songs = try FileManager.default.contentsOfDirectory(at: library.songsDirectory, includingPropertiesForKeys: nil)
+        XCTAssertTrue(songs.filter { $0.pathExtension == "json" }.isEmpty)
+        let older = library.plansDirectory.appendingPathComponent("older.json")
+        let newer = library.plansDirectory.appendingPathComponent("newer.json")
+        try Data("{\"id\":\"older\",\"title\":\"Older\",\"items\":[]}".utf8).write(to: older)
+        try Data("{\"id\":\"newer\",\"title\":\"Newer\",\"items\":[]}".utf8).write(to: newer)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-120)], ofItemAtPath: older.path)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(30)], ofItemAtPath: newer.path)
+        XCTAssertEqual(PlanningBundle.newestJSON(in: library.plansDirectory)?.lastPathComponent, "newer.json")
+        let export = PlanningAppSource(baseURL: "http://planning.local/api").exportURL(updatedSince: nil)
+        XCTAssertEqual(export?.path, "/api/v1/export")
+        XCTAssertNil(PlanningAppSource(baseURL: "file:///etc/passwd").exportURL(updatedSince: nil))
+        XCTAssertNil(SafePath.importFile("/etc/passwd"))
+        try? FileManager.default.removeItem(at: root)
+    }
+
     func testWorkspacesHaveSeparateFolders() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let sunday = LibraryLayout(root: root, workspaceSlug: "sunday-services")
