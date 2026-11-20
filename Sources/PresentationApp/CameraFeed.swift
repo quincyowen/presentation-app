@@ -39,16 +39,10 @@ final class CameraFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         session = nil
         latest = nil
         lock.unlock()
-        running?.stopRunning()
+        DispatchQueue.global(qos: .userInitiated).async { running?.stopRunning() }
     }
 
     func start(deviceID: String) throws {
-        let status = AVCaptureDevice.authorizationStatus(for: .video)
-        if status == .notDetermined {
-            let wait = DispatchSemaphore(value: 0)
-            AVCaptureDevice.requestAccess(for: .video) { _ in wait.signal() }
-            _ = wait.wait(timeout: .now() + 25)
-        }
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
             throw PluginError.unavailable("Camera permission is off. System Settings → Privacy & Security → Camera.")
         }

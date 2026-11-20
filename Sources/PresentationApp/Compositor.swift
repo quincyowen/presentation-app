@@ -66,7 +66,6 @@ final class Compositor {
 
     func attachCamera(_ camera: CameraFeed?) {
         self.camera = camera
-        if camera == nil { cameraBuffer = nil }
     }
 
     func setSnapshot(_ snapshot: RenderSnapshot) {

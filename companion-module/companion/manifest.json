@@ -1,0 +1,22 @@
+{
+  "id": "presentation",
+  "name": "presentation",
+  "shortname": "Present",
+  "description": "Control the Presentation app over its local HTTP API.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://origin.cursor.com/judson-bartels/presentation-app",
+  "bugs": "https://origin.cursor.com/judson-bartels/presentation-app",
+  "maintainers": [{ "name": "Quincy Owen" }],
+  "legacyIds": [],
+  "runtime": {
+    "type": "node22",
+    "api": "nodejs-ipc",
+    "apiVersion": "1.12.1",
+    "entrypoint": "../src/main.js"
+  },
+  "manufacturer": "Quincy Owen",
+  "products": ["Presentation"],
+  "keywords": ["presentation", "church"],
+  "isPrerelease": false
+}

@@ -79,9 +79,12 @@ public enum SafePath {
     /// A file the local API may read. The operator's open panel is not limited by this.
     public static func importFile(_ path: String) -> URL? {
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        guard ["json", "xml", "pdf", "pptx", "key", "kth"].contains(url.pathExtension.lowercased()) else { return nil }
+        let ext = url.pathExtension.lowercased()
+        guard ["json", "xml", "pdf", "pptx", "key", "kth"].contains(ext) else { return nil }
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return nil }
+        let package = ext == "key" || ext == "kth"
+        guard package || !isDirectory.boolValue else { return nil }
         let resolved = url.resolvingSymlinksInPath()
         guard allowedRoot(resolved) else { return nil }
         return resolved

@@ -1087,9 +1087,13 @@ static void *test_thread(void *arg) {
                 if (offset + 4 <= yuv_bytes) {
                     job->sample_y = video.p_data[offset + (size_t)y_index];
                     job->sample_a = 255;
-                    if (video.FourCC == NDIlib_FourCC_video_type_UYVA && offset + 4 + (size_t)video.xres * (size_t)video.yres <= yuv_bytes + (size_t)video.xres * (size_t)video.yres) {
-                        const uint8_t *alpha = video.p_data + yuv_bytes;
-                        job->sample_a = alpha[(size_t)cy * (size_t)video.xres + (size_t)cx];
+                    if (video.FourCC == NDIlib_FourCC_video_type_UYVA) {
+                        size_t alpha_index = (size_t)cy * (size_t)video.xres + (size_t)cx;
+                        size_t alpha_bytes = (size_t)video.xres * (size_t)video.yres;
+                        if (alpha_index < alpha_bytes) {
+                            const uint8_t *alpha = video.p_data + yuv_bytes;
+                            job->sample_a = alpha[alpha_index];
+                        }
                     }
                     job->have_sample = 1;
                 }

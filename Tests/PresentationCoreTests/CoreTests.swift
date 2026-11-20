@@ -119,6 +119,8 @@ final class BuildTests: XCTestCase {
         ])
         XCTAssertEqual(ChartParser.reflowChunks(chunks[0].chunks, perSlide: 4).count, 3)
         XCTAssertEqual(ChartParser.slideBreakMarks(in: chart).map(\.afterLine), [2, 3])
+        let crlf = ["VERSE 1", "One", "", "Two"].joined(separator: "\u{000D}\u{000A}")
+        XCTAssertEqual(ChartParser.sectionChunks(from: crlf).first?.chunks, [["One"], ["Two"]])
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let library = LibraryLayout(root: root, workspaceSlug: "sunday-services")
         try library.prepare()

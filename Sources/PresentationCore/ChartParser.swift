@@ -8,7 +8,7 @@ public enum ChartParser {
 
     /// A blank line or a `---` / `***` / `===` / `[slide]` line starts a new slide. Headers still start a section.
     public static func isSlideBreak(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed == "---" || trimmed == "***" || trimmed == "===" || trimmed.compare("[slide]", options: .caseInsensitive) == .orderedSame
     }
 
@@ -23,7 +23,7 @@ public enum ChartParser {
         var chunk: [String] = []
         var chunks: [[String]] = []
         func flushChunk() {
-            let lines = chunk.map(stripChords).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let lines = chunk.map(stripChords).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             if !lines.isEmpty { chunks.append(lines) }
             chunk = []
         }
@@ -32,8 +32,9 @@ public enum ChartParser {
             if !chunks.isEmpty { result.append((currentLabel, chunks)) }
             chunks = []
         }
-        for raw in chart.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(raw).trimmingCharacters(in: .whitespaces)
+        let normalized = chart.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        for raw in normalized.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw).trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty || isSlideBreak(line) {
                 flushChunk()
                 continue

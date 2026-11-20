@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CNDI
 import CoreAudio
 import Foundation
@@ -80,6 +81,7 @@ final class Engine: ObservableObject, ShowControl {
     var serviceTimers: [ServiceTimer] = []
     var autoAdvanceSeconds = 0.0
     var autoAdvanceElapsed = 0.0
+    var displayCallback: CGDisplayReconfigurationCallBack?
     private let audio = AudioLayerPlayer()
     private let windows = OutputWindows()
     private let server: ControlServer
@@ -118,12 +120,14 @@ final class Engine: ObservableObject, ShowControl {
         statusLine = "Control API on 127.0.0.1:\(port)"
         log.write("control listening on \(port); NDI \(String(cString: pa_ndi_version()))")
         finder = pa_ndi_finder_create()
-        let displayCallback: CGDisplayReconfigurationCallBack = { _, _, user in
+        displayCallback = { _, _, user in
             guard let user else { return }
             let engine = Unmanaged<Engine>.fromOpaque(user).takeUnretainedValue()
             DispatchQueue.main.async { engine.displaysChanged() }
         }
-        CGDisplayRegisterReconfigurationCallback(displayCallback, Unmanaged.passUnretained(self).toOpaque())
+        if let displayCallback {
+            CGDisplayRegisterReconfigurationCallback(displayCallback, Unmanaged.passUnretained(self).toOpaque())
+        }
         scheduleTimers()
         installSessionObservers()
         stage.followDisplays()
@@ -141,6 +145,9 @@ final class Engine: ObservableObject, ShowControl {
         timers.forEach { $0.invalidate() }
         camera.stop()
         stage.close()
+        if let displayCallback {
+            CGDisplayRemoveReconfigurationCallback(displayCallback, Unmanaged.passUnretained(self).toOpaque())
+        }
         windows.closeAll()
         compositor.stop()
         server.stop()
@@ -303,19 +310,38 @@ final class Engine: ObservableObject, ShowControl {
             pa_recv_bridge_set_source(receiver?.bridge, "", "")
             statusLine = "Opening \(name.isEmpty ? "the camera" : name)."
             let wanted = deviceID
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                do {
-                    try self?.camera.start(deviceID: wanted)
-                    DispatchQueue.main.async {
-                        guard let self, self.input.kind == .avFoundation else { return }
-                        self.compositor.attachCamera(self.camera)
-                        self.cleared.remove(.liveInput)
-                        self.statusLine = "Camera is live on the input layer."
-                        self.publishSnapshot()
+            let open = { [weak self] in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        try self?.camera.start(deviceID: wanted)
+                        DispatchQueue.main.async {
+                            guard let self, self.input.kind == .avFoundation else { return }
+                            self.compositor.attachCamera(self.camera)
+                            self.cleared.remove(.liveInput)
+                            self.statusLine = "Camera is live on the input layer."
+                            self.log.write("camera live \(self.input.name)")
+                            self.publishSnapshot()
+                        }
+                    } catch {
+                        DispatchQueue.main.async {
+                            self?.statusLine = error.localizedDescription
+                            self?.log.write("camera: \(error.localizedDescription)")
+                        }
                     }
-                } catch {
-                    DispatchQueue.main.async { self?.statusLine = error.localizedDescription }
                 }
+            }
+            if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                AVCaptureDevice.requestAccess(for: .video) { granted in
+                    DispatchQueue.main.async {
+                        if granted { open() }
+                        else {
+                            self.statusLine = "Camera permission is off. System Settings → Privacy & Security → Camera."
+                            self.log.write("camera: permission denied")
+                        }
+                    }
+                }
+            } else {
+                open()
             }
         } else if kind == .none {
             pa_recv_bridge_set_source(receiver?.bridge, "", "")
@@ -630,6 +656,7 @@ final class Engine: ObservableObject, ShowControl {
                     "zeroCopy": self.stats.inputZeroCopy,
                 ],
                 "audioPlaying": self.audioPlaying,
+                "status": self.statusLine,
                 "sleepHeld": self.power.isHolding,
                 "screenLocked": self.screenLocked,
                 "stageMessage": self.stageMessage,

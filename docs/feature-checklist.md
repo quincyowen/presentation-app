@@ -156,10 +156,10 @@ Sources: PP screens: https://support.renewedvision.com/hc/en-us/articles/3600418
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
 | 46 | Physical displays (HDMI, DP, USB-C, DVI) | All | Every display macOS sees appears as an output. | MVP | ✅ M1 | CGGetOnlineDisplayList. Built-in panel and HP VH240a both appeared. |
-| 47 | Hot-plug detection and stable mapping | PP, FS | Outputs re-attach to the right display by serial after unplug/reboot. | MVP | ◐ M1 partial | Confirm mapping survives reboot. Display UUID is stored and the hot-plug callback refreshes the list. A cable unplug was not tested. |
+| 47 | Hot-plug detection and stable mapping | PP, FS | Outputs re-attach to the right display by serial after unplug/reboot. | MVP | ✅ M4 | Display UUID is stored. A simulated unplug of the HP display kept the output and marked it detached, then the same output reattached when the display came back. A physical cable pull was not done. |
 | 48 | Add Output UI (unlimited outputs) | PP, FS, WT, PR (8) | Create outputs of any type and name them. | MVP | ✅ M1 |  |
 | 49 | NDI output, full bandwidth | PP, EW, FS, PR, HL, WT | Clean NDI per output. | MVP | ✅ M1 | Full-bandwidth NDI. Main received as 1920x1080 UYVY. |
-| 50 | NDI alpha, straight vs premultiplied option | PP, EW, FS (UYVA), PR | Keyable lower third; choose alpha type for receivers. | MVP | ✅ M1 | Straight or premultiplied per output. Straight UYVA verified on the wire; premultiplied is the other shader branch. |
+| 50 | NDI alpha, straight vs premultiplied option | PP, EW, FS (UYVA), PR | Keyable lower third; choose alpha type for receivers. | MVP | ✅ M4 | Same red at half alpha, received as UYVA. Straight sample Y 54 A 128. Premultiplied sample Y 27 A 128. |
 | 51 | NDI HX3 output | EW (HX3), research | Compressed NDI via Advanced SDK + VideoToolbox. | v1 | ◐ M1 partial | Stub; needs NDI Advanced SDK license. Kind exists. Capability check reports requires NDI Advanced licence. No HX encode symbol in the installed SDK. |
 | 52 | Per-output resolution and frame rate | PP, FS | Stage/multiview at lower rates than Main. | MVP | ✅ M1 | Resolution and frame rate are per output. The test run was 1080p60. |
 | 53 | Embedded audio on NDI output | PP, FS | Video/audio-layer sound carried in the NDI stream. | v1 |  |  |
@@ -173,7 +173,7 @@ Sources: PP screens: https://support.renewedvision.com/hc/en-us/articles/3600418
 | 61 | Disable an output without deleting it | PP 22, FS (toggle output) | Keep config, stop rendering. | v1 | ◐ M1 partial | enabled is on the output model. The UI removes an output rather than toggling it off. |
 | 62 | Output health HUD | Ours (none publish this) | Per-output fps, dropped frames, NDI connections, GPU time. | MVP | ✅ M1 | M1 has test measurements. Stats panel and GET /v1/status. |
 | 63 | Per-output process isolation + watchdog | Ours (lesson from 10/25 freeze) | One stuck output can't freeze the app. | MVP | ✅ M1 | One process per NDI sender and one for NDI receive. Killing Main restarted only that sender. |
-| 64 | Keep rendering through screen lock / no sleep | Ours | Outputs survive lock and display sleep. | MVP | ◐ M1 partial | PreventUserIdleDisplaySleep, PreventUserIdleSystemSleep, and a latency-critical activity are held. The session was not locked. |
+| 64 | Keep rendering through screen lock / no sleep | Ours | Outputs survive lock and display sleep. | MVP | ◐ M4 partial | pmset shows idle display and system sleep held while outputs are live, and App Nap is opted out with a latency-critical activity. A simulated lock left NDI running. The Mac was not actually locked, because that needs a password to unlock. |
 | 65 | Grouped screens (video wall rows x columns) | PP | One canvas split across many displays. | later |  |  |
 | 66 | Edge blending | PP (horizontal only) | Blend overlapping projectors. | later |  |  |
 | 67 | Corner pin / keystone | PP | Warp corners to fit a screen. | later |  |  |
@@ -194,7 +194,7 @@ Sources: PP video input: https://support.renewedvision.com/hc/en-us/articles/360
 | 76 | NDI HX/HX3 input | EW | Receive compressed NDI from PTZ cams/decoders. | MVP | ◐ M1 partial | NDI 6 receive decodes HX; verify with BirdDog sources. Receive uses the SDK decoder, which can decode HX. No HX camera was on the network to verify. |
 | 77 | Input latency / dropped-frame meter | Ours | Measured live. | MVP | ✅ M1 | Latency and dropped frames for the live input are in the status API. |
 | 78 | Capture card inputs (DeckLink, AJA, Magewell) | PP, EW, FS | SDI/HDMI capture devices as sources. | v1 | ◐ M1 partial | Capture input uses the same vendor probe as SDI output. SDK not linked. |
-| 79 | USB / UVC cameras and HDMI-to-USB dongles | PP, FS | AVFoundation devices. | v1 |  |  |
+| 79 | USB / UVC cameras and HDMI-to-USB dongles | PP, FS | AVFoundation devices. | v1 | ◐ M4 partial | The live input lists the FaceTime camera plus Airtime, OBS, and NDI virtual cameras. Opening FaceTime asked for camera permission and did not deliver frames before that prompt was answered. |
 | 80 | Input audio with delay compensation | PP (Delay ms) | Use embedded or separate audio; offset to sync. | v1 |  |  |
 | 81 | Video input as a slide object or shape fill | PP | Camera in a box on a slide. | later |  |  |
 | 82 | Syphon input | PP | Same-machine sources. | later |  |  |
@@ -234,7 +234,7 @@ Sources: PP reflow: https://support.renewedvision.com/hc/en-us/articles/34513457
 | 104 | Sections / groups with labels | PP, FS, EW | Verse, Chorus, Bridge with short codes. | MVP | ✅ M2 | Sections follow the arrangement, matched case-insensitively. |
 | 105 | Arrangement / sequence per plan item | PP (Arrangements), PR (custom order), FS | Sing order from the plan; repeats per the agreed rule. | MVP | ✅ M2 | Sample sequence sings Verse 1, Verse 2, Verse 1, Verse 3. sequence and sequence_override are the singing order. The sample sings Verse 1 twice. |
 | 106 | Reflow: lines per slide (1/2/4/stanza) | EW 8.1, PP (Reflow Editor), WT | One-click re-split. | MVP | ✅ M2 | 1, 2, or 4 lines per slide. Extra lines become the next slide. 1, 2, or 4 lines. Extra lines become the next slide. |
-| 107 | Manual slide break overrides saved per arrangement | PP, EW | Our overrides keyed by arrangement + chart revision. | MVP |  |  |
+| 107 | Manual slide break overrides saved per arrangement | PP, EW | Our overrides keyed by arrangement + chart revision. | MVP | ✅ M4 | A blank line or --- starts a new slide. The chart text and a slide_breaks list are saved on the arrangement and round-trip. |
 | 108 | Flow to a new slide instead of shrinking text | PR complaint | Never shrink lyrics to fit; split instead. | MVP | ✅ M2 | Reflow splits. Font size is not reduced to fit. Text is split, then auto-fit only down to a readable floor. |
 | 109 | Auto-paginate long text | MS (Auto-Paginated Text) | Long passages break at natural points. | MVP |  |  |
 | 110 | Live quick edit of a typo | PP (Quick Edit), FS | Fix text while live without leaving Run mode. | MVP |  |  |
@@ -301,7 +301,7 @@ Sources: PP PowerPoint: https://support.renewedvision.com/hc/en-us/articles/4537
 | 153 | PDF and image-sequence import | PP, FS (PDF) | Sermon slides from any app. | MVP | ✅ M2 | Each PDF page becomes a slide. |
 | 154 | PowerPoint import, editable | PP 21/22, MS, FS, EW, PR | Native .pptx, no Office needed; option without backgrounds. | v1 |  | Decision Nov 19: PPTX import is v1, including an option without backgrounds. |
 | 155 | PowerPoint as images | PP | Pixel-perfect sermon decks. | v1 |  |  |
-| 156 | Keynote import | PR, PP (Mac) | Mac-native decks. | v1 |  | Decision Nov 19: Keynote import is v1, through Keynote when it is installed, otherwise from an exported PDF or PPTX. |
+| 156 | Keynote import | PR, PP (Mac) | Mac-native decks. | v1 | ◐ M4 partial | Import calls iWork Keynote by bundle id and retries the PDF export. A real .key import did not finish: Keynote stopped on a first-launch alert. |
 | 157 | ProPresenter library / .proBundle import | FS | Migrate presentations, props, themes from PP. | v1 |  |  |
 | 158 | Media relink for missing files | PP, FS | Find moved media before Sunday. | MVP |  |  |
 | 159 | Export / backup bundle | PP, FS | Portable backup of library and settings. | v1 |  |  |
@@ -345,10 +345,10 @@ Sources: PP timers/messages: https://support.renewedvision.com/hc/en-us/articles
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 182 | Messages with template and fill-in fields | PP (tokens), PR, EW (alerts) | Nursery/parent alerts: type a number, show it. | MVP |  |  |
+| 182 | Messages with template and fill-in fields | PP (tokens), PR, EW (alerts) | Nursery/parent alerts: type a number, show it. | MVP | ✅ M4 | POST /v1/messages fills {tokens} into the messages layer. |
 | 183 | Message shows on chosen outputs only | PP (via Looks) | Main yes, stream no. | MVP |  |  |
 | 184 | Stage-only message | PP, PR, WT, MS | Talk to the band or pastor. | MVP |  |  |
-| 185 | Props: logo bug, sermon title | PP, MS (Key Objects), FS | Trigger a persistent overlay. | MVP |  |  |
+| 185 | Props: logo bug, sermon title | PP, MS (Key Objects), FS | Trigger a persistent overlay. | MVP | ✅ M4 | Logo and sermon title show on the overlay layer. Not a prop editor. |
 | 186 | Prop collections, single-prop mode, auto-clear | PP 21.x | Only one prop at a time; clear after N seconds. | v1 |  |  |
 | 187 | Crawl / ticker message | PR | Scrolling message. | v1 |  |  |
 | 188 | Countdown message (timer token) | PP, PR | Message with a live timer. | v1 |  |  |
@@ -359,10 +359,10 @@ Sources: PP stage: https://renewedvision.com/propresenter/stage-display · https
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
 | 189 | Stage layout editor | PP, FS, PR, MS | Arrange objects for a stage screen. | MVP |  |  |
-| 190 | Current and next slide text, auto-scaled high-contrast | PP, all | Readable confidence text. | MVP |  |  |
-| 191 | Clock, timers and video countdown on stage | PP, PR, FS | Time left in a video, sermon timer. | MVP |  |  |
+| 190 | Current and next slide text, auto-scaled high-contrast | PP, all | Readable confidence text. | MVP | ✅ M4 | The Stage window shows the current slide large and the next slide under it. It goes full screen on a second display and comes back to a window if that display goes away. |
+| 191 | Clock, timers and video countdown on stage | PP, PR, FS | Time left in a video, sermon timer. | MVP | ◐ M4 partial | The Stage window shows the clock and the running timer. There is no video countdown. |
 | 192 | Slide notes on stage | PP, FS, PR | Pastor's notes. | MVP |  |  |
-| 193 | Stage message object | PP, PR, WT | Shows stage-only messages. | MVP |  |  |
+| 193 | Stage message object | PP, PR, WT | Shows stage-only messages. | MVP | ✅ M4 | A stage note shows on the Stage window and not on the audience output. |
 | 194 | Multiple stage outputs with different layouts | PP, PR (per person) | Pastor vs band. | MVP |  |  |
 | 195 | Chords on stage in the plan key | PR, WT, FS, PP (chord chart) | Musician view. | v1 |  |  |
 | 196 | Live output preview on stage | PP | What the room sees. | v1 |  |  |
@@ -377,11 +377,11 @@ Sources: PP timers: https://support.renewedvision.com/hc/en-us/articles/36005078
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 202 | Countdown, countdown-to-time, elapsed timers | PP, PR, FS | Service countdown, sermon timer. | MVP |  |  |
-| 203 | Overrun behavior (negative, color change) | PP, FS | Show over-time. | MVP |  |  |
+| 202 | Countdown, countdown-to-time, elapsed timers | PP, PR, FS | Service countdown, sermon timer. | MVP | ✅ M4 | Countdown, elapsed, and countdown-to-a-time. A one-second countdown flipped to overrun. |
+| 203 | Overrun behavior (negative, color change) | PP, FS | Show over-time. | MVP | ✅ M4 | Overrun time is negative and the Stage window draws it in red. |
 | 204 | Audience service countdown | PP, PR, FS, EW | Countdown to 9:00/10:30/12:00 starts. | MVP |  |  |
 | 205 | System clock with formats | PP, FS | Time of day. | MVP |  |  |
-| 206 | Slide auto-advance timer | MS, FS, PP | Loop announcements. | MVP |  |  |
+| 206 | Slide auto-advance timer | MS, FS, PP | Loop announcements. | MVP | ◐ M4 partial | POST /v1/auto-advance moves to the next slide on that interval. It was not left running through a service. |
 | 207 | Timer end triggers an action | PP | Start the welcome video at zero. | v1 |  |  |
 | 208 | Calendar / scheduled start | PP (Calendar), MS (Time Triggers, Scheduled Play) | Auto-start pre-service loop before each of 3 services. | v1 |  |  |
 | 209 | Timeline: record and replay timings | PP, FS | Replay slides and actions on a timeline. | later |  |  |
@@ -407,12 +407,12 @@ Sources: PP devices: https://support.renewedvision.com/hc/en-us/articles/3600581
 | 217 | HTTP + WebSocket control API | PP (OpenAPI), FS | Everything the UI can do. | MVP | ✅ M1 | HTTP verified. WebSocket endpoint /v1/events is implemented. |
 | 218 | MCP server | CF Video (MCP), ours | Assistant control. | MVP | ✅ M1 | stdio MCP initialize, tools/list, and live_state verified against the running app. |
 | 219 | Live state push to Planning App | FS (PCO Live), PP | PUT current item/slide/service time. Integration point. | MVP |  |  |
-| 220 | Bitfocus Companion module | PP, EW, PR, FS, HL | Official module from day one. | MVP |  |  |
+| 220 | Bitfocus Companion module | PP, EW, PR, FS, HL | Official module from day one. | MVP | ◐ M4 partial | Companion 5.1 scanned presentation@0.1.0 after a restart. A connection was not added: Companion's REST API is turned off, and the booth connections were left alone. |
 | 221 | MIDI out | PP, EW, PR, FS | Send cues to lighting/console. | MVP |  |  |
 | 222 | MIDI in | PP, EW, PR, FS | Advance from Playback/Ableton/console. | v1 |  |  |
 | 223 | OSC in/out | FS, Holyrics | Network control and cues. | v1 |  |  |
 | 224 | Art-Net / sACN DMX | PP (Art-Net, macOS) | Trigger and be triggered by lighting. | v1 |  | PP lacks sACN; add both. |
-| 225 | Elgato Stream Deck plugin | PP, EW, PR | Native plugin (Companion also covers it). | v1 |  |  |
+| 225 | Elgato Stream Deck plugin | PP, EW, PR | Native plugin (Companion also covers it). | v1 | ◐ M4 partial | The plugin is in Stream Deck's Plugins folder. A keyDown for Next moved the live slide from 0 to 1. Stream Deck was open; it starts the plugin when a key uses it. |
 | 226 | Web remote control (phone) | All (PP Remote, EW, PR, FS, WT) | Advance and clear from a phone. | v1 |  |  |
 | 227 | Published OpenAPI spec | PP | Documented API for integrators. | v1 | ◐ M1 partial | docs/openapi.yaml documents the milestone routes. |
 | 228 | Webhooks / HTTP out | FS, Holyrics | Notify other systems. | v1 |  |  |
