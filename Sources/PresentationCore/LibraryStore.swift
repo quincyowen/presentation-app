@@ -6,14 +6,16 @@ import Foundation
 public struct LibraryLayout {
     public let root: URL
     public let workspaceSlug: String
+    public var workspaceDirectoryOverride: URL?
 
-    public init(root: URL, workspaceSlug: String = "sunday-services") {
+    public init(root: URL, workspaceSlug: String = "sunday-services", workspaceDirectoryOverride: URL? = nil) {
         self.root = root
         self.workspaceSlug = workspaceSlug
+        self.workspaceDirectoryOverride = workspaceDirectoryOverride
     }
 
     public var workspacesDirectory: URL { root.appendingPathComponent("workspaces") }
-    public var workspaceDirectory: URL { workspacesDirectory.appendingPathComponent(workspaceSlug) }
+    public var workspaceDirectory: URL { workspaceDirectoryOverride ?? workspacesDirectory.appendingPathComponent(workspaceSlug) }
     public var songsDirectory: URL { workspaceDirectory.appendingPathComponent("songs") }
     public var plansDirectory: URL { workspaceDirectory.appendingPathComponent("plans") }
     public var mediaDirectory: URL { workspaceDirectory.appendingPathComponent("media") }

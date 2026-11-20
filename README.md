@@ -151,6 +151,16 @@ DeckLink and AJA implement the same output and input plugin shape as NDI, but `s
 
 HX3 encode is a capability check: the installed public SDK exports no HX encoder symbol (`NDIlib_encoder_create` / `NDIlib_send_send_video_scatter`). The output kind exists so the UI and API can explain why it will not start.
 
+## Milestone 3
+
+Build mode is separate from Run. It edits the song chart and how many lines go on a slide, adds, moves, and deletes plan items, and saves styles for the current workspace. Slide breaks are stored next to the song and ignored if the chart text changes.
+
+Workspaces are Sunday Services, Youth, VBS, and Life Recovery. Each has its own folder. A cloud folder can be watched. A change to the item currently on Program waits until the operator applies it.
+
+Plan sources are the Planning App (re-download into the offline cache), Planning Center Services (official OAuth, client id and secret you provide), and a Subsplash slot that stays closed until that API is confirmed. PowerPoint can keep pictures or come in as text only. Keynote exports through Keynote when it is installed, otherwise use a PDF or PowerPoint export. Google sign-in is later; a downloaded PowerPoint or PDF imports now. A service can be written back out as a PDF.
+
+`companion-module/` is a Bitfocus Companion module for the HTTP API. `streamdeck-plugin/` is a Stream Deck skeleton that calls the same API.
+
 ## Milestone 2
 
 An operator can run a service from a Planning App bundle without a network. The bundle is saved as one file per song and one file per plan under `Library/workspaces/sunday-services/`. Bibles live in `Library/bibles/` and are shared by every workspace. That layout is ready for a bring-your-own cloud folder and for more workspaces later. Those sync features are not built yet.

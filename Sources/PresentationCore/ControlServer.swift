@@ -33,6 +33,15 @@ public protocol ShowControl: AnyObject {
     func apiSetSundayLock(_ enabled: Bool)
     func apiChecklist() -> [[String: Any]]
     func apiImportFile(_ path: String) throws
+    func apiBuildSongs() -> [[String: Any]]
+    func apiSaveSong(_ body: [String: Any]) throws
+    func apiAddItem(title: String, type: String)
+    func apiDeleteItem(id: String)
+    func apiMoveItem(id: String, direction: Int)
+    func apiSwitchWorkspace(_ slug: String)
+    func apiSyncPlanningApp(_ url: String)
+    func apiAcceptPending()
+    func apiExportPDF(_ path: String) throws
 }
 
 extension ShowControl {
@@ -42,6 +51,15 @@ extension ShowControl {
     func apiSetSundayLock(_ enabled: Bool) {}
     func apiChecklist() -> [[String: Any]] { [] }
     func apiImportFile(_ path: String) throws {}
+    func apiBuildSongs() -> [[String: Any]] { [] }
+    func apiSaveSong(_ body: [String: Any]) throws {}
+    func apiAddItem(title: String, type: String) {}
+    func apiDeleteItem(id: String) {}
+    func apiMoveItem(id: String, direction: Int) {}
+    func apiSwitchWorkspace(_ slug: String) {}
+    func apiSyncPlanningApp(_ url: String) {}
+    func apiAcceptPending() {}
+    func apiExportPDF(_ path: String) throws {}
 }
 
 public struct ControlResponse {
@@ -160,6 +178,42 @@ public final class ControlRouter {
             }
             if method == "GET" && segments == ["v1", "checklist"] {
                 return .ok(["checks": control.apiChecklist()])
+            }
+            if method == "GET" && segments == ["v1", "build", "songs"] { return .ok(["songs": control.apiBuildSongs(), "items": []]) }
+            if method == "POST" && segments == ["v1", "build", "songs"] {
+                try control.apiSaveSong(json)
+                return .ok(["songs": control.apiBuildSongs()])
+            }
+            if method == "POST" && segments == ["v1", "build", "items"] {
+                control.apiAddItem(title: json["title"] as? String ?? "Item", type: json["type"] as? String ?? "announcement")
+                return .ok(control.apiLive())
+            }
+            if method == "DELETE" && segments.count == 4 && segments[0] == "v1" && segments[1] == "build" && segments[2] == "items" {
+                control.apiDeleteItem(id: segments[3])
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "build", "items", "move"] {
+                control.apiMoveItem(id: json["id"] as? String ?? "", direction: intValue(json["direction"]) ?? 1)
+                return .ok(control.apiLive())
+            }
+            if method == "GET" && segments == ["v1", "workspaces"] {
+                return .ok(["workspaces": WorkspaceCatalog.examples.map { ["slug": $0.slug, "name": $0.name] }])
+            }
+            if method == "POST" && segments.count == 3 && segments[0] == "v1" && segments[1] == "workspaces" {
+                control.apiSwitchWorkspace(segments[2])
+                return .ok(["slug": segments[2]])
+            }
+            if method == "POST" && segments == ["v1", "sources", "planning-app", "sync"] {
+                control.apiSyncPlanningApp(json["url"] as? String ?? "")
+                return .ok(["started": true])
+            }
+            if method == "POST" && segments == ["v1", "pending", "accept"] {
+                control.apiAcceptPending()
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "export", "pdf"] {
+                try control.apiExportPDF(json["path"] as? String ?? "")
+                return .ok(["path": json["path"] as? String ?? ""])
             }
             if method == "POST" && segments == ["v1", "import"] {
                 try control.apiImportFile(json["path"] as? String ?? "")

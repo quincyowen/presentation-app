@@ -273,8 +273,10 @@ public struct PlanSlide: Identifiable, Codable, Equatable {
     public var itemIndex: Int = 0
     /// Rasterized page or still, when the slide is not text.
     public var imagePath: String?
+    /// Planning song id, when this slide came from a song.
+    public var songID: String?
 
-    public init(id: UUID, itemID: UUID, itemTitle: String, itemType: ItemType, sectionLabel: String, lines: [String], reference: String?, itemIndex: Int = 0, imagePath: String? = nil) {
+    public init(id: UUID, itemID: UUID, itemTitle: String, itemType: ItemType, sectionLabel: String, lines: [String], reference: String?, itemIndex: Int = 0, imagePath: String? = nil, songID: String? = nil) {
         self.id = id
         self.itemID = itemID
         self.itemTitle = itemTitle
@@ -284,14 +286,22 @@ public struct PlanSlide: Identifiable, Codable, Equatable {
         self.reference = reference
         self.itemIndex = itemIndex
         self.imagePath = imagePath
+        self.songID = songID
     }
 }
 
 public struct ServicePlan: Codable, Equatable {
-    public var id: String = ""
+    public var id: String
     public var organizationName: String
     public var title: String
     public var slides: [PlanSlide]
+
+    public init(id: String = "", organizationName: String, title: String, slides: [PlanSlide]) {
+        self.id = id
+        self.organizationName = organizationName
+        self.title = title
+        self.slides = slides
+    }
 }
 
 public struct ContentStyle: Codable, Equatable {

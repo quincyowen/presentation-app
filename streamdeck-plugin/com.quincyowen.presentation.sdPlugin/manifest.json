@@ -1,0 +1,17 @@
+{
+  "Name": "Presentation",
+  "Version": "0.1.0",
+  "Author": "Quincy Owen",
+  "Description": "Skeleton Stream Deck plugin. Keys call the Presentation HTTP API.",
+  "Icon": "icon",
+  "Category": "Presentation",
+  "CategoryIcon": "icon",
+  "CodePath": "plugin.js",
+  "OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
+  "Software": { "MinimumVersion": "6.0" },
+  "Actions": [
+    { "Name": "Next", "UUID": "com.quincyowen.presentation.next", "Icon": "icon", "Tooltip": "Next slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Previous", "UUID": "com.quincyowen.presentation.previous", "Icon": "icon", "Tooltip": "Previous slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Clear all", "UUID": "com.quincyowen.presentation.clear", "Icon": "icon", "Tooltip": "Clear all layers", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] }
+  ]
+}

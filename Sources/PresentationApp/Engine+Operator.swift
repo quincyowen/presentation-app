@@ -34,6 +34,7 @@ extension Engine {
             plan = loaded.plan
         }
         restoreLiveStateIfNeeded()
+        loadSavedWorkspace()
         operatorReady = true
         refreshChecklist()
     }
@@ -46,13 +47,17 @@ extension Engine {
         for url in urls {
             let ext = url.pathExtension.lowercased()
             do {
-                if ext == "pdf" {
+                if ext == "pptx" {
+                    let pages = try OfficeImport.pptx(url: url, library: library, includeBackground: powerpointKeepsPictures)
+                    appendImported(pages, label: "Imported \(pages.count) PowerPoint slides.")
+                } else if ext == "key" || ext == "kth" {
+                    let pages = try KeynoteImport.importFile(url: url, library: library)
+                    appendImported(pages, label: "Imported \(pages.count) Keynote pages.")
+                } else if ext == "pdf" {
                     let pages = try PDFSlides.importFile(url: url, library: library)
                     var next = pages
                     for index in next.indices { next[index].itemIndex = (plan.slides.map(\.itemIndex).max() ?? -1) + 1 }
-                    plan.slides.append(contentsOf: next)
-                    go(to: plan.slides.count - next.count)
-                    statusLine = "Imported \(pages.count) PDF pages."
+                    appendImported(next, label: "Imported \(pages.count) PDF pages.")
                 } else if ext == "xml" {
                     let bible = try BibleLibrary.importXML(data: Data(contentsOf: url), into: library)
                     bibleNames = BibleLibrary.loadAll(library: library).map { "\($0.abbreviation) — \($0.name)" }
@@ -72,6 +77,17 @@ extension Engine {
             }
         }
         refreshChecklist()
+    }
+
+    func appendImported(_ slides: [PlanSlide], label: String) {
+        var next = slides
+        let itemIndex = (plan.slides.map(\.itemIndex).max() ?? -1) + 1
+        for index in next.indices { next[index].itemIndex = itemIndex }
+        plan.slides.append(contentsOf: next)
+        if let first = plan.slides.indices.last {
+            go(to: first - next.count + 1)
+        }
+        statusLine = label
     }
 
     func showScripture(_ raw: String) throws {

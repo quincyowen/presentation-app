@@ -40,6 +40,15 @@ final class Engine: ObservableObject, ShowControl {
     @Published var networkWarning = ""
     @Published var bibleNames: [String] = []
     @Published var recoveredNote = ""
+    @Published var workspaceSlug = "sunday-services"
+    @Published var editableSongs: [EditableSong] = []
+    @Published var editableItems: [EditableItem] = []
+    @Published var pendingChanges: [PendingLibraryChange] = []
+    @Published var planningAppURL = ""
+    @Published var planningCenterConnected = false
+    @Published var sourceNotes: [String] = []
+    @Published var cloudFolder = ""
+    @Published var powerpointKeepsPictures = true
     var operatorReady = false
     let launchedAt = Date()
 

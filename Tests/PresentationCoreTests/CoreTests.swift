@@ -100,6 +100,67 @@ final class OperatorLogicTests: XCTestCase {
     }
 }
 
+final class BuildTests: XCTestCase {
+    func testSlideBreakOverrideIsKeptOnlyForTheSameChart() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = LibraryLayout(root: root, workspaceSlug: "youth")
+        try library.prepare()
+        let chart = "VERSE 1\n[G]Amazing grace\n"
+        let override = SlideBreakOverride(arrangementID: "arr", chartHash: SlideBreaks.hash(chart: chart), linesPerSlide: 1)
+        try SlideBreaks.save(override, library: library)
+        XCTAssertEqual(SlideBreaks.load(arrangementID: "arr", chart: chart, library: library)?.linesPerSlide, 1)
+        XCTAssertNil(SlideBreaks.load(arrangementID: "arr", chart: chart + "changed", library: library))
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testLiveItemChangesWaitAndOtherFilesDoNot() throws {
+        let liveSong = FileManager.default.temporaryDirectory.appendingPathComponent("song-1.json")
+        XCTAssertTrue(LiveChangeGate.affectsLiveItem(fileURL: liveSong, liveItemID: "item", liveSongID: "song-1"))
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("song-2.json")
+        XCTAssertFalse(LiveChangeGate.affectsLiveItem(fileURL: other, liveItemID: "item", liveSongID: "song-1"))
+    }
+
+    func testPlanningCenterItemsBecomeABundleAndSubsplashStaysStubbed() {
+        let payload: [String: Any] = [
+            "data": [[
+                "id": "item-1",
+                "attributes": ["title": "Amazing Grace", "item_type": "song"],
+                "relationships": [
+                    "song": ["data": ["id": "song-1"]],
+                    "arrangement": ["data": ["id": "arr-1"]],
+                ],
+            ]],
+        ]
+        let included: [[String: Any]] = [[
+            "type": "Arrangement",
+            "id": "arr-1",
+            "attributes": ["chord_chart": "VERSE 1\n[G]Amazing grace\n", "name": "Default"],
+        ]]
+        let bundle = PlanningCenterAPI.bundle(planTitle: "Sunday", itemsPayload: payload, included: included)
+        let data = try! JSONSerialization.data(withJSONObject: bundle)
+        let loaded = try! PlanningBundle.load(data: data, linesPerSlide: 2, library: nil)
+        XCTAssertEqual(loaded.plan.slides.first?.lines.first, "Amazing grace")
+        XCTAssertFalse(loaded.plan.slides.first?.lines.joined().contains("[") ?? true)
+        XCTAssertTrue(SubsplashSource().describe().contains("not confirmed") || SubsplashSource().describe().contains("unavailable"))
+    }
+
+    func testPowerPointTextIsReadableWithoutPictures() {
+        let xml = "<p:sp><a:t>Grace &amp; peace</a:t><a:t>Second line</a:t></p:sp>"
+        XCTAssertEqual(SlideText.runs(in: xml), ["Grace & peace", "Second line"])
+    }
+
+    func testWorkspacesHaveSeparateFolders() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sunday = LibraryLayout(root: root, workspaceSlug: "sunday-services")
+        let youth = LibraryLayout(root: root, workspaceSlug: "youth")
+        try sunday.prepare()
+        try youth.prepare()
+        XCTAssertNotEqual(sunday.songsDirectory.path, youth.songsDirectory.path)
+        XCTAssertEqual(sunday.biblesDirectory.path, youth.biblesDirectory.path)
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
 final class PresetTests: XCTestCase {
     func testNamedPresetsMatchTheLayerStack() {
         let presets = PresetLibrary.builtIns()

@@ -36,7 +36,7 @@ public enum PlanningBundle {
                 try AtomicFile.write(jsonData(planObject), to: library.plansDirectory.appendingPathComponent("\(id).json"))
             }
         }
-        let slides = slides(for: planObject, songs: songIndex, linesPerSlide: linesPerSlide)
+        let slides = slides(for: planObject, songs: songIndex, linesPerSlide: linesPerSlide, library: library)
         let plan = ServicePlan(
             id: planObject["id"] as? String ?? "",
             organizationName: organization,
@@ -58,7 +58,7 @@ public enum PlanningBundle {
             }
         }
         let workspace = (try? JSONDecoder().decode(WorkspaceRecord.self, from: Data(contentsOf: library.workspaceFile)))
-        let slides = slides(for: planObject, songs: songs, linesPerSlide: linesPerSlide)
+        let slides = slides(for: planObject, songs: songs, linesPerSlide: linesPerSlide, library: library)
         return Loaded(
             organizationName: workspace?.name ?? "Congregation",
             plan: ServicePlan(id: planObject["id"] as? String ?? "", organizationName: workspace?.name ?? "Congregation", title: planObject["title"] as? String ?? "Service", slides: slides),
@@ -66,7 +66,7 @@ public enum PlanningBundle {
         )
     }
 
-    static func slides(for plan: [String: Any], songs: [String: [String: Any]], linesPerSlide: Int) -> [PlanSlide] {
+    static func slides(for plan: [String: Any], songs: [String: [String: Any]], linesPerSlide: Int, library: LibraryLayout? = nil) -> [PlanSlide] {
         let items = ((plan["items"] as? [[String: Any]]) ?? []).filter { ($0["deleted_at"] as? String) == nil }
             .sorted { ($0["position"] as? Int ?? 0) < ($1["position"] as? Int ?? 0) }
         var slides: [PlanSlide] = []
@@ -77,7 +77,7 @@ public enum PlanningBundle {
             let itemID = UUID(uuidString: item["id"] as? String ?? "") ?? UUID()
             if type == .header { continue }
             if type == .song, let songID = item["song_id"] as? String, let song = songs[songID] {
-                slides.append(contentsOf: songSlides(song: song, item: item, itemID: itemID, itemIndex: offset, title: title, linesPerSlide: linesPerSlide))
+                slides.append(contentsOf: songSlides(song: song, item: item, itemID: itemID, itemIndex: offset, title: title, linesPerSlide: linesPerSlide, library: library))
             } else if type == .scripture || (type == .sermon && item["scripture_reference"] != nil) {
                 let reference = item["scripture_reference"] as? String
                 let text = item["scripture_text"] as? String ?? ""
@@ -93,11 +93,13 @@ public enum PlanningBundle {
         return slides
     }
 
-    private static func songSlides(song: [String: Any], item: [String: Any], itemID: UUID, itemIndex: Int, title: String, linesPerSlide: Int) -> [PlanSlide] {
+    private static func songSlides(song: [String: Any], item: [String: Any], itemID: UUID, itemIndex: Int, title: String, linesPerSlide: Int, library: LibraryLayout?) -> [PlanSlide] {
         let arrangements = song["arrangements"] as? [[String: Any]] ?? []
         let arrangementID = item["arrangement_id"] as? String
         let arrangement = arrangements.first { $0["id"] as? String == arrangementID } ?? arrangements.first
         let chart = arrangement?["chart_text"] as? String ?? ""
+        let arrangementKey = arrangement?["id"] as? String ?? ""
+        let perSlide = library.flatMap { SlideBreaks.load(arrangementID: arrangementKey, chart: chart, library: $0)?.linesPerSlide } ?? linesPerSlide
         let sections = arrangement?["sections"] as? [[String: Any]] ?? []
         let parsed = ChartParser.sections(from: chart)
         let byID = sectionBodies(parsed: parsed, declared: sections)
@@ -115,8 +117,8 @@ public enum PlanningBundle {
         let source = ordered.isEmpty ? parsed.map { ($0.label, $0.lines) } : ordered
         var slides: [PlanSlide] = []
         for section in source {
-            for group in ChartParser.reflow(section.1, perSlide: linesPerSlide) {
-                slides.append(PlanSlide(id: UUID(), itemID: itemID, itemTitle: title, itemType: .song, sectionLabel: section.0, lines: group, reference: nil, itemIndex: itemIndex))
+            for group in ChartParser.reflow(section.1, perSlide: perSlide) {
+                slides.append(PlanSlide(id: UUID(), itemID: itemID, itemTitle: title, itemType: .song, sectionLabel: section.0, lines: group, reference: nil, itemIndex: itemIndex, songID: song["id"] as? String))
             }
         }
         return slides

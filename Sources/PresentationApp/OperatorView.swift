@@ -8,10 +8,20 @@ struct OperatorView: View {
     @State private var showAdd = false
     @State private var messageDraft = ""
     @State private var scriptureDraft = "jn 3 16-18"
+    @State private var mode = "Run"
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            Picker("Mode", selection: $mode) {
+                Text("Run").tag("Run")
+                Text("Build").tag("Build")
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            if mode == "Build" {
+                BuildView(engine: engine)
+            } else {
             HStack(alignment: .top, spacing: 12) {
                 serviceList
                 previewPane
@@ -20,6 +30,7 @@ struct OperatorView: View {
             .padding(12)
             controls
             outputBar
+            }
             statsBar
         }
         .background(Color(red: 0.08, green: 0.09, blue: 0.1))
