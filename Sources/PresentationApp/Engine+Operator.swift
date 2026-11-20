@@ -125,6 +125,18 @@ extension Engine {
     func apiChecklist() -> [[String: Any]] {
         onMain { self.checklist.map { ["id": $0.id, "title": $0.title, "ok": $0.ok, "detail": $0.detail] } }
     }
+    func apiImportFile(_ path: String) throws {
+        try onMain {
+            let url = URL(fileURLWithPath: path)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw PluginError.unavailable("No file at \(path)")
+            }
+            self.importFiles([url])
+            if self.statusLine.contains("could not") || self.statusLine.contains("Drop a") || self.statusLine.contains("not a") {
+                throw PluginError.unavailable(self.statusLine)
+            }
+        }
+    }
 
     func refuseIfSundayLocked() throws {
         if sundayLock {

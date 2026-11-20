@@ -32,6 +32,7 @@ public protocol ShowControl: AnyObject {
     func apiPickLook(_ name: String) throws
     func apiSetSundayLock(_ enabled: Bool)
     func apiChecklist() -> [[String: Any]]
+    func apiImportFile(_ path: String) throws
 }
 
 extension ShowControl {
@@ -40,6 +41,7 @@ extension ShowControl {
     func apiPickLook(_ name: String) throws {}
     func apiSetSundayLock(_ enabled: Bool) {}
     func apiChecklist() -> [[String: Any]] { [] }
+    func apiImportFile(_ path: String) throws {}
 }
 
 public struct ControlResponse {
@@ -158,6 +160,10 @@ public final class ControlRouter {
             }
             if method == "GET" && segments == ["v1", "checklist"] {
                 return .ok(["checks": control.apiChecklist()])
+            }
+            if method == "POST" && segments == ["v1", "import"] {
+                try control.apiImportFile(json["path"] as? String ?? "")
+                return .ok(control.apiLive())
             }
             if method == "GET" && segments == ["v1", "plugins"] { return .ok(["plugins": control.apiPlugins()]) }
             if method == "POST" && segments == ["v1", "shutdown"] {
