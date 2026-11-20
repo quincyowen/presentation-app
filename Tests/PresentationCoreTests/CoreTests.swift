@@ -35,6 +35,71 @@ final class ChartParserTests: XCTestCase {
     }
 }
 
+final class OperatorLogicTests: XCTestCase {
+    func testReferenceParserAcceptsLooseInput() {
+        let passage = ScriptureReferenceParser.parse("jn 3 16-18")
+        XCTAssertEqual(passage?.book, "John")
+        XCTAssertEqual(passage?.chapter, 3)
+        XCTAssertEqual(passage?.startVerse, 16)
+        XCTAssertEqual(passage?.endVerse, 18)
+        XCTAssertEqual(ScriptureReferenceParser.parse("1 cor 13:4-7")?.book, "1 Corinthians")
+    }
+
+    func testZefaniaAndOSISImportWithoutShippingText() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = LibraryLayout(root: root)
+        let zefania = """
+        <XMLBIBLE biblename="Test Translation">
+          <BIBLEBOOK bnumber="43" bname="John">
+            <CHAPTER cnumber="3">
+              <VERS vnumber="16">For God so loved the world.</VERS>
+              <VERS vnumber="17">For God sent not his Son.</VERS>
+            </CHAPTER>
+          </BIBLEBOOK>
+        </XMLBIBLE>
+        """
+        let imported = try BibleLibrary.importXML(data: Data(zefania.utf8), into: library)
+        XCTAssertEqual(imported.verses.count, 2)
+        let slides = BibleLibrary.slides(passage: ScripturePassage(book: "John", chapter: 3, startVerse: 16, endVerse: 17), bible: imported, linesPerSlide: 1)
+        XCTAssertEqual(slides.count, 2)
+        XCTAssertEqual(slides[0].itemType, .scripture)
+        let osis = """
+        <osis><osisText><div><verse osisID="John.3.16">For God so loved the world.</verse></div></osisText></osis>
+        """
+        let osisBible = try OSISImporter.parse(osis)
+        XCTAssertEqual(osisBible.verses.first?.text, "For God so loved the world.")
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testPlanningBundleStripsChordsAndCachesOneFilePerSong() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = LibraryLayout(root: root, workspaceSlug: "sunday-services")
+        let data = try Data(contentsOf: sampleBundleURL())
+        let loaded = try PlanningBundle.load(data: data, linesPerSlide: 2, library: library)
+        XCTAssertEqual(loaded.plan.organizationName, "Sample Congregation")
+        XCTAssertFalse(loaded.plan.slides.contains { $0.lines.joined().contains("[") })
+        XCTAssertTrue(loaded.plan.slides.contains { $0.itemType == .scripture && $0.reference == "John 1:1-5" })
+        let songFiles = try FileManager.default.contentsOfDirectory(at: library.songsDirectory, includingPropertiesForKeys: nil)
+        XCTAssertEqual(songFiles.filter { $0.pathExtension == "json" }.count, 1)
+        let cached = try PlanningBundle.loadCached(library: library, linesPerSlide: 2)
+        XCTAssertEqual(cached?.plan.slides.count, loaded.plan.slides.count)
+        let state = PersistedLiveState(planID: loaded.plan.id, planTitle: loaded.plan.title, liveIndex: 3, previewIndex: 4, itemIndex: 0, cleared: ["slide"], announcement: "", overlay: "", message: "", maskEnabled: false, activePreset: "Audience", cleanShutdown: false)
+        try AtomicFile.write(state, to: library.liveStateFile)
+        let read = try JSONDecoder().decode(PersistedLiveState.self, from: Data(contentsOf: library.liveStateFile))
+        XCTAssertEqual(read.liveIndex, 3)
+        XCTAssertFalse(read.cleanShutdown)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func sampleBundleURL() throws -> URL {
+        let here = URL(fileURLWithPath: #filePath)
+        let candidate = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/PresentationApp/Resources/sample-service.json")
+        if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+        throw CocoaError(.fileNoSuchFile)
+    }
+}
+
 final class PresetTests: XCTestCase {
     func testNamedPresetsMatchTheLayerStack() {
         let presets = PresetLibrary.builtIns()

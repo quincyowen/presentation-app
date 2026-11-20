@@ -1,0 +1,1629 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sound.church/schemas/planning-app/v0.2.0",
+  "title": "Sound Church Planning App — draft interchange schema",
+  "description": "Working draft (v0.2.0, 19 Nov 2026, America/Chicago) for the Planning App, the in-house presentation/streaming app, and the Sound Church Worship bot. The Planning App is the system of record for songs, lyrics, arrangements (including section order), attachments, service plans, and usage history. The presentation app keeps a full offline copy of upcoming plans and songs and owns only presentation (themes/looks, per-song slide breaks or overrides, backgrounds and media, output routing). The Worship bot keeps musical judgment and research, and writes songs, arrangements, and charts through the API/MCP. Sound Church does not use CCLI; this schema has no CCLI numbers, SongSelect, or reporting fields. v0.2.0 resolves the 14 gaps in the presentation team's mapping of v0.1.0 (projects/propresenter-replacement/planning-schema-mapping.md).",
+  "schema_version": "0.2.0",
+  "conventions": {
+    "ids": "All resource IDs are stable UUIDs (string, lowercase). Do not recycle IDs. Planning Center IDs, when kept for one-time migration, go in legacy.pco_id only.",
+    "timestamps": "All timestamps are ISO 8601 with an explicit offset (prefer America/Chicago). Every mutable resource has created_at and updated_at. Clients may use updated_at as a hint, but list/sync ordering and live updates MUST prefer the monotonic seq on live state and change events — updated_at alone can collide.",
+    "keys": {
+      "preferred_spellings": [
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#",
+        "A",
+        "A#",
+        "B"
+      ],
+      "preferred_minors": [
+        "Cm",
+        "C#m",
+        "Dm",
+        "D#m",
+        "Em",
+        "Fm",
+        "F#m",
+        "Gm",
+        "G#m",
+        "Am",
+        "A#m",
+        "Bm"
+      ],
+      "aliases_accepted_on_input": {
+        "Db": "C#",
+        "Eb": "D#",
+        "Gb": "F#",
+        "Ab": "G#",
+        "Bb": "A#",
+        "Dbm": "C#m",
+        "Ebm": "D#m",
+        "Gbm": "F#m",
+        "Abm": "G#m",
+        "Bbm": "A#m"
+      },
+      "display_preference": "Prefer sharps and naturals (D, not Db). The existing library also contains flats (Bb, Eb, Ab, Db); accept them on import and normalize for display unless a chart is explicitly marked to keep its original spelling.",
+      "common_keys_in_library": "Usually G, A, C, D; sometimes E. Other keys exist and must be allowed.",
+      "precedence": "On a plan item, key_id wins if present: key MUST be the pitch (after spelling rules) of that keyOption. If writers send both and they disagree, servers store key_id and overwrite key with the derived pitch. If only key is sent (no labeled keyOption), key is used as-is, then spelling rules apply. arrangement.chart_key is the transposition source and is REQUIRED whenever the chart contains chords (any [bracketed] chord token in chart_text).",
+      "keep_original_spelling": "arrangement.keep_original_spelling defaults to false. When false, flats in stored and displayed keys (and in transposed chord spellings) are normalized to the organization's preferred spelling (Sound Church: sharps and naturals, e.g. C# not Db, D not Db as a preferred key name). When true, the chart's original accidentals are kept. Organization.key_spelling is the target when normalizing."
+    },
+    "tuning": "Sound Church's band tunes to A=432 Hz. Store as organization default concert_a_hz: 432, overridable per arrangement. Charts themselves are pitch-class (G, A, etc.); 432 is a tuning reference, not a different key.",
+    "charts": {
+      "canonical_format": "pco_inline",
+      "description": "Lyrics & Chords in Planning Center inline style: uppercase section headers on their own line; optional repeat notes beside the section name like (2x); chords in [brackets] immediately before the syllable they belong to; every section written out in singing order (do not rely on 'chorus repeats' without reprinting or a sequence); slash chords allowed (C/G, D/F#).",
+      "example": "VERSE 1\n[G]I breathe You in [C/G]I breathe You in\nCHORUS (2x)\n[G]Breathe on me oh breath of [Am7]God\n",
+      "import_note": "The 3 Nov 2026 CSV often has 'chords over lyrics' (aligned chords on the line above the words) and inconsistent header punctuation. The migrator should store the original text and, where possible, also a normalized pco_inline copy. One original-key chart is stored; other keys are produced by transposition unless a key-specific override chart is supplied.",
+      "transposition": "Transpose from arrangement.chart_key to the plan item's selected key. Do not require a separately typed chart for each key.",
+      "canonical": "arrangement.chart_text is the single master copy of the Lyrics & Chords chart. section.chart_text, if present, is a derived excerpt for convenience only and MUST NOT be treated as a second source of truth. If they disagree, arrangement.chart_text wins.",
+      "header_matching": {
+        "description": "To attach chart headers to sections[], normalize each header line and each section label/short, then match case-insensitively. The sequence references sections by section_id, not by the raw header string.",
+        "normalize": [
+          "Trim whitespace and stray wrapper punctuation such as leading/trailing [ ] :",
+          "Strip a trailing repeat note: (2x), (x2), (2X), [x2], [x4], x2, and similar",
+          "Case-fold; collapse internal whitespace and hyphens/underscores to a single space",
+          "Look up the result in the alias table (keys and values are themselves normalized)",
+          "Match to a section by normalized short or normalized label; each section_id is unique in the arrangement"
+        ],
+        "alias_table": {
+          "V": "Verse 1",
+          "V1": "Verse 1",
+          "VERSE": "Verse 1",
+          "VERSE 1": "Verse 1",
+          "V2": "Verse 2",
+          "VERSE 2": "Verse 2",
+          "V3": "Verse 3",
+          "VERSE 3": "Verse 3",
+          "V4": "Verse 4",
+          "VERSE 4": "Verse 4",
+          "C": "Chorus",
+          "C1": "Chorus",
+          "CHORUS": "Chorus",
+          "CHORUS 1": "Chorus",
+          "C2": "Chorus 2",
+          "CHORUS 2": "Chorus 2",
+          "C3": "Chorus 3",
+          "CHORUS 3": "Chorus 3",
+          "PC": "Pre-Chorus",
+          "PRE": "Pre-Chorus",
+          "PRECHORUS": "Pre-Chorus",
+          "PRE CHORUS": "Pre-Chorus",
+          "PRE-CHORUS": "Pre-Chorus",
+          "B": "Bridge",
+          "B1": "Bridge",
+          "BRIDGE": "Bridge",
+          "BRIDGE 1": "Bridge",
+          "B2": "Bridge 2",
+          "BRIDGE 2": "Bridge 2",
+          "I": "Intro",
+          "INTRO": "Intro",
+          "T": "Turn",
+          "TURN": "Turn",
+          "TURNAROUND": "Turn",
+          "INST": "Instrumental",
+          "INSTRUMENTAL": "Instrumental",
+          "INTSTRUMENTAL": "Instrumental",
+          "INTERLUDE": "Interlude",
+          "BREAK": "Break",
+          "TAG": "Tag",
+          "OUT": "Outro",
+          "OUTRO": "Outro",
+          "END": "Ending",
+          "ENDING": "Ending",
+          "SPONTANEOUS": "Spontaneous"
+        }
+      },
+      "revisions": "arrangement.chart_updated_at is when chart_text last changed (it may be earlier than arrangement.updated_at if only BPM, keys, or notes changed). arrangement.chart_hash is the lowercase hex SHA-256 of the UTF-8 bytes of chart_text, or null if there is no chart. The presentation app SHOULD key per-arrangement slide-break overrides by arrangement_id + chart_hash (or chart_updated_at) so a chart edit invalidates them.",
+      "status": "arrangement.chart_status is ok or needs_cleanup. ok means the master chart is trusted pco_inline (or plain lyrics with no chords). needs_cleanup means the text is still in an import form (chords-over-lyrics, messy headers, etc.) and may not parse cleanly. Upcoming plans MAY still reference a needs_cleanup arrangement; the presentation app should be prepared to fall back."
+    },
+    "arrangements": "A song may have several arrangements (artist versions, live cuts, medleys, 'Default Arrangement'). Example intent: a medley such as 'Medley w/ All Hail King Jesus' hanging off 'O Come All Ye Faithful'. The 3 Nov 2026 export for that song had arrangements named 12252011, Default Arrangement, and Tears of Praise — the medley name may exist only in live Planning Center or may post-date the export. Model it as a named arrangement (optionally kind=medley) with its own chart and sequence.",
+    "service_types": [
+      "Life Recovery",
+      "Weekend Services",
+      "Special Events",
+      "Youth"
+    ],
+    "plan_item_types": {
+      "required_for_presentation": [
+        "song",
+        "scripture",
+        "sermon",
+        "video",
+        "announcement"
+      ],
+      "also_allowed": [
+        "header",
+        "other"
+      ],
+      "note": "Every plan item must carry a type so the presentation app can pick a lower-third look automatically. header/other are for order-of-service structure (section labels, transitions); the presentation app may use a default look for those."
+    },
+    "not_in_schema": "No CCLI numbers, CCLI metadata, SongSelect import, or CCLI reporting fields. Ignore the CCLI column in songs.csv during migration.",
+    "bundle": "A versioned JSON export/import document is the offline and testing unit. schema_version is required. The presentation app should be able to load a bundle with no network and later sync by stable IDs, deleted_at tombstones, and seq / updated_since.",
+    "live_state": "Two-way. The Planning App publishes plan/song/arrangement edits as change events. The presentation app publishes live state, including current item, section, slide, and plan time, and is the authority for current_slide_id (opaque), current_slide (0-based), slide_count, and current_sequence_index (0-based index into the effective sequence). Every live-state PUT and every change event carries a monotonically increasing seq (never reused; a later event has a strictly greater seq). The Planning App redistributes live state to plan views, volunteer views, MCP, and Companion.",
+    "forward_compatibility": "Clients MUST ignore unknown fields and unknown enum-like string values they do not understand. This schema does not set additionalProperties: false, so a v0.2 client can read a later 0.x document. schema_version is required on every bundle. Writers may add fields in a later minor version; removing or changing the meaning of an existing field requires a major version bump.",
+    "deletes": "Deleted records are not silently omitted. Each syncable resource may carry deleted_at. List endpoints that accept updated_since MUST return tombstones for records deleted since that point. Bundles MAY also include a top-level tombstones array of {id, resource_type, deleted_at, seq}. Clients MUST remove (or mark deleted) local copies of tombstoned ids and MUST NOT reuse those ids.",
+    "sequence": "arrangement.sequence and planItem.sequence_override are arrays of {section_id, repeat_note?}. The sequence is the authoritative singing order: one entry is one pass through that section. To sing a section twice (and to get a second pass of slides), list the same section_id twice. section.repeat (an integer such as 2, taken from a (2x) header) and sequence entry repeat_note (an optional string such as '(2x)') are stage-display notes only — they MUST NOT be used to expand the singing order or to invent extra slides. sequence_override, when present and non-empty, replaces the arrangement sequence for that plan item only."
+  },
+  "type": "object",
+  "required": [
+    "bundle_version",
+    "schema_version",
+    "exported_at",
+    "organization",
+    "songs",
+    "plans"
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "datetime": {
+      "type": "string",
+      "description": "ISO 8601 datetime with offset, e.g. 2026-11-19T12:00:00-06:00"
+    },
+    "pitch": {
+      "type": "string",
+      "description": "Key spelling. Preferred: C, C#, D, D#, E, F, F#, G, G#, A, A#, B, plus minor forms (Am, F#m, …). Flats accepted on input.",
+      "examples": [
+        "G",
+        "A",
+        "C",
+        "D",
+        "E",
+        "F#",
+        "Am"
+      ]
+    },
+    "legacy": {
+      "type": "object",
+      "properties": {
+        "pco_id": {
+          "type": "string",
+          "description": "Planning Center resource ID, migration only."
+        },
+        "pco_type": {
+          "type": "string",
+          "description": "Planning Center resource type, e.g. Song, Arrangement, Plan, Item."
+        },
+        "imported_from": {
+          "type": "string",
+          "enum": [
+            "pco_api",
+            "pco_csv",
+            "manual",
+            "worship_bot"
+          ]
+        }
+      }
+    },
+    "attachment": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "youtube",
+            "spotify",
+            "apple_music",
+            "pdf_chart",
+            "audio",
+            "video",
+            "image",
+            "link",
+            "other"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "description": "For stored files (PDF charts, audio, video, image) so offline copies can be verified."
+        },
+        "notes": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "legacy": {
+          "$ref": "#/$defs/legacy"
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "keyOption": {
+      "type": "object",
+      "required": [
+        "id",
+        "pitch"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "pitch": {
+          "$ref": "#/$defs/pitch"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "major",
+            "minor",
+            "other"
+          ],
+          "default": "major"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "e.g. Judson's Key, Ladies Key, Original, Ashley. Null or omitted if the key has no special label."
+        },
+        "is_original": {
+          "type": "boolean",
+          "description": "True if this is the key the chart was written in."
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "label": {
+          "type": "string",
+          "description": "Canonical section name, e.g. Verse 1, Chorus, Bridge, Intro, Turn, Instrumental, Outro."
+        },
+        "short": {
+          "type": "string",
+          "description": "Short display token, e.g. V1, C, B, I. Sequences reference section_id, not this token. Used in header matching and in live_state.current_section_short."
+        },
+        "repeat": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Stage-display hint taken from a header such as (2x), stored as 2. Display only — do not expand the singing order or invent slides from this value. The sequence is authoritative."
+        },
+        "chart_text": {
+          "type": "string",
+          "description": "Optional derived excerpt of this section's body, taken from arrangement.chart_text. Not a second master copy. If it disagrees with arrangement.chart_text, the arrangement chart wins."
+        }
+      }
+    },
+    "arrangement": {
+      "type": "object",
+      "required": [
+        "id",
+        "song_id",
+        "name",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "song_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "description": "e.g. Default Arrangement, Jeremy Riddle, Medley w/ All Hail King Jesus, Tears of Praise, Live."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "default",
+            "artist_version",
+            "live",
+            "medley",
+            "radio_edit",
+            "other"
+          ],
+          "default": "default"
+        },
+        "artist_or_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Normalized artist or version label when known. Many library songs lack this (Worship bot estimate: about 97 of 276 in the 3 Nov 2026 export)."
+        },
+        "bpm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "May be fractional (e.g. 72.5, 152.1). Null if unknown. In the export, only about 118 of 276 first arrangements had a BPM."
+        },
+        "length_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Duration in seconds. 0 or null means unknown; the export used 0 widely."
+        },
+        "meter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "4/4",
+            "6/8",
+            "3/4"
+          ]
+        },
+        "concert_a_hz": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Override organization default (432 at Sound Church). Null means inherit."
+        },
+        "chart_key": {
+          "$ref": "#/$defs/pitch",
+          "description": "The key the stored chart is written in (the transposition source). REQUIRED whenever chart_text contains chords (any [bracketed] chord token)."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keyOption"
+          },
+          "description": "Keys this arrangement is used in, with optional labels."
+        },
+        "chart_format": {
+          "type": "string",
+          "enum": [
+            "pco_inline",
+            "chords_over_lyrics",
+            "plain_lyrics",
+            "mixed"
+          ],
+          "default": "pco_inline"
+        },
+        "chart_text": {
+          "type": "string",
+          "description": "Master Lyrics & Chords source, preferably pco_inline. This is the single canonical chart. Section chart_text, if any, is derived from this."
+        },
+        "chart_text_original": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Unnormalized import text when chart_text was cleaned up."
+        },
+        "sequence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sequenceEntry"
+          },
+          "description": "Authoritative singing order as {section_id, repeat_note?}. One entry is one pass. List a section_id twice to sing it twice. repeat_note is a stage-display note only."
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "e.g. Speed: Medium, Style: Rock."
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment"
+          }
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "legacy": {
+          "$ref": "#/$defs/legacy"
+        },
+        "keep_original_spelling": {
+          "type": "boolean",
+          "default": false,
+          "description": "Default false. When false, flats are normalized to the organization's preferred spelling (Sound Church: sharps and naturals, e.g. C# not Db). When true, keep the chart's original accidentals."
+        },
+        "chart_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Lowercase hex SHA-256 of the UTF-8 bytes of chart_text. Null if there is no chart. Presentation slide-break overrides should key off arrangement_id + this hash."
+        },
+        "chart_updated_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When chart_text last changed. May be earlier than updated_at if only non-chart fields changed. Null if there is no chart."
+        },
+        "chart_status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "needs_cleanup"
+          ],
+          "description": "ok: master chart is trusted pco_inline (or plain lyrics). needs_cleanup: import form that may not parse cleanly. Allowed on upcoming plans; clients should be ready to fall back."
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "chart_text"
+            ],
+            "properties": {
+              "chart_text": {
+                "type": "string",
+                "pattern": "\\[[A-Ga-g]"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "chart_key"
+            ]
+          }
+        }
+      ]
+    },
+    "song": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional. Not reliably present in the current library."
+        },
+        "themes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "e.g. Praise, Advent, Surrender. 112 of 276 songs had themes in the export."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Song-level tags such as Type: Special, Type: Chorus, Type: Christmas, Type: Hymn."
+        },
+        "notes": {
+          "type": "string"
+        },
+        "arrangements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/arrangement"
+          },
+          "minItems": 1
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment"
+          },
+          "description": "Song-level attachments; arrangement-level attachments live on the arrangement."
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "legacy": {
+          "$ref": "#/$defs/legacy"
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "serviceType": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "description": "Sound Church's current types: Life Recovery, Weekend Services, Special Events, Youth. The list is extensible; do not hard-code only these four in the presentation app.",
+          "examples": [
+            "Life Recovery",
+            "Weekend Services",
+            "Special Events",
+            "Youth"
+          ]
+        },
+        "slug": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "legacy": {
+          "$ref": "#/$defs/legacy"
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "planTime": {
+      "type": "object",
+      "required": [
+        "id",
+        "starts_at",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "service",
+            "rehearsal",
+            "other"
+          ]
+        },
+        "starts_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "ends_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "label": {
+          "type": "string",
+          "description": "e.g. 9:00, 11:00, Sunday evening."
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "planItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "position",
+        "title",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "song",
+            "scripture",
+            "sermon",
+            "video",
+            "announcement",
+            "header",
+            "other"
+          ]
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based order in the plan."
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "length_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "song_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "arrangement_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "key": {
+          "$ref": "#/$defs/pitch",
+          "description": "Selected key for this service (transposition target). When key_id is present, this MUST equal that keyOption's pitch after spelling rules; if they disagree, key_id wins and key is overwritten."
+        },
+        "key_id": {
+          "$ref": "#/$defs/uuid",
+          "description": "Pointer to an arrangement keyOption when a labeled key (e.g. Judson's Key) was chosen. If present, key_id is authoritative and key is derived from it."
+        },
+        "sequence_override": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sequenceEntry"
+          },
+          "description": "If present and non-empty, this service uses this singing order instead of the arrangement default. Same shape and rules as arrangement.sequence: {section_id, repeat_note?}."
+        },
+        "scripture_reference": {
+          "type": "string",
+          "description": "Human-readable display string, e.g. John 1:1-14. Allowed on type=scripture and type=sermon. Prefer scripture_ranges as the structured form; this string is for display."
+        },
+        "scripture_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional pre-filled text. The presentation app may prefer its local Bible when a translation and ranges are set."
+        },
+        "media_hint": {
+          "type": "string",
+          "description": "Optional human-readable label. Prefer media_ref for a stable playout pointer. Kept so older writers can still send a filename-style hint."
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "legacy": {
+          "$ref": "#/$defs/legacy"
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        },
+        "scripture_translation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Translation identifier, e.g. ESV, NIV, KJV. Allowed on type=scripture and type=sermon. The presentation app may use this (plus scripture_ranges) to load text from its local Bible."
+        },
+        "scripture_ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scriptureRange"
+          },
+          "description": "Structured ranges, including multiple ranges in one item (e.g. John 1:1-5 and John 1:14). Allowed on type=scripture and type=sermon."
+        },
+        "media_ref": {
+          "$ref": "#/$defs/mediaRef"
+        },
+        "presentation_hint": {
+          "type": "string",
+          "description": "Optional per-service display hint for the presentation app. Known value: no_lyrics (e.g. a special, instrumental, or moment where lyric slides should not be shown). Clients MUST ignore unknown values so later hints can be added without a breaking change.",
+          "examples": [
+            "no_lyrics"
+          ]
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "id",
+        "service_type_id",
+        "title",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "service_type_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "series_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        },
+        "times": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/planTime"
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/planItem"
+          }
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "legacy": {
+          "$ref": "#/$defs/legacy"
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "usageEvent": {
+      "type": "object",
+      "required": [
+        "id",
+        "song_id",
+        "occurred_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "song_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "arrangement_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "plan_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "plan_item_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "service_type_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "key": {
+          "$ref": "#/$defs/pitch"
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/datetime",
+          "description": "When the song was used in a service. Used for rotation and 'last scheduled' views."
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 datetime with offset when this record was deleted; null or omitted if it is live. Sync and bundles include tombstones so clients can drop local copies. Never reuse the id."
+        }
+      }
+    },
+    "liveState": {
+      "type": "object",
+      "required": [
+        "plan_id",
+        "seq",
+        "updated_at",
+        "updated_by"
+      ],
+      "properties": {
+        "plan_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "current_item_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "current_section_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "current_section_short": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "e.g. V1, C, B — useful when section IDs are not yet resolved."
+        },
+        "current_slide": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "0-based slide index within the current item. Owned by the presentation app. Prefer current_slide_id as the stable identity of the slide; this index may shift after a reflow."
+        },
+        "current_slide_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_live": {
+          "type": "boolean"
+        },
+        "controller": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Who holds live control, e.g. presentation, companion, planning."
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_by": {
+          "type": "string",
+          "enum": [
+            "planning",
+            "presentation",
+            "companion",
+            "mcp"
+          ]
+        },
+        "plan_time_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "Which service time is live (Sound Church may have more than one Sunday service)."
+        },
+        "current_slide_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Opaque slide identity owned by the presentation app. Not necessarily a UUID. Planning clients should treat it as an uninterpreted token."
+        },
+        "slide_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Number of slides in the current item, as computed by the presentation app. Owned by that app."
+        },
+        "current_sequence_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "0-based index into the effective sequence (planItem.sequence_override if non-empty, else arrangement.sequence). Owned by the presentation app."
+        },
+        "seq": {
+          "$ref": "#/$defs/seq"
+        }
+      }
+    },
+    "organization": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string",
+          "default": "America/Chicago"
+        },
+        "concert_a_hz": {
+          "type": "number",
+          "default": 432
+        },
+        "key_spelling": {
+          "type": "string",
+          "enum": [
+            "sharps_preferred",
+            "flats_preferred"
+          ],
+          "default": "sharps_preferred"
+        },
+        "created_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        }
+      }
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing revision counter. Never reused. A later live-state snapshot or change event MUST have a strictly greater seq than an earlier one. Do not rely on updated_at alone for ordering."
+    },
+    "tombstone": {
+      "type": "object",
+      "required": [
+        "id",
+        "resource_type",
+        "deleted_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "resource_type": {
+          "type": "string",
+          "description": "e.g. song, arrangement, plan, plan_item, attachment, service_type, plan_time, usage_event."
+        },
+        "deleted_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "seq": {
+          "$ref": "#/$defs/seq"
+        }
+      }
+    },
+    "sequenceEntry": {
+      "type": "object",
+      "required": [
+        "section_id"
+      ],
+      "properties": {
+        "section_id": {
+          "$ref": "#/$defs/uuid",
+          "description": "Must reference a section in the arrangement's sections array."
+        },
+        "repeat_note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional stage-display note for this pass, e.g. '(2x)'. Display only — a single entry is still one pass through the section. To sing it twice, add a second entry with the same section_id."
+        }
+      }
+    },
+    "scriptureRange": {
+      "type": "object",
+      "required": [
+        "book",
+        "start_chapter",
+        "start_verse"
+      ],
+      "properties": {
+        "book": {
+          "type": "string",
+          "description": "Book name or standard abbreviation, e.g. John, 1 Corinthians."
+        },
+        "start_chapter": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_verse": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_chapter": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Defaults to start_chapter when omitted or null."
+        },
+        "end_verse": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Defaults to start_verse when omitted or null (a single-verse range)."
+        }
+      }
+    },
+    "mediaRef": {
+      "type": "object",
+      "description": "Stable pointer to playout media owned by the presentation app. Allowed on announcement, sermon, and video plan items. The presentation app may write this field back (PATCH the plan item). This is not a Planning-owned attachment; youtube/spotify/etc. attachments remain reference material.",
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "description": "Opaque id in the presentation app's media library. Not necessarily a UUID."
+        },
+        "filename": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "description": "Lowercase hex SHA-256 of the file bytes, when known, so offline copies can be verified."
+        },
+        "updated_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "updated_by": {
+          "type": "string",
+          "enum": [
+            "presentation",
+            "planning",
+            "mcp"
+          ]
+        }
+      }
+    },
+    "changeEvent": {
+      "type": "object",
+      "required": [
+        "seq",
+        "event",
+        "occurred_at",
+        "resource_type"
+      ],
+      "properties": {
+        "seq": {
+          "$ref": "#/$defs/seq"
+        },
+        "event": {
+          "type": "string",
+          "description": "e.g. song.updated, arrangement.updated, plan.updated, plan_item.updated, live_state.updated, song.deleted, plan.deleted."
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "resource_type": {
+          "type": "string"
+        },
+        "resource_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deleted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Set when this event is a tombstone."
+        },
+        "data": {
+          "type": "object",
+          "description": "Optional snapshot or patch of the resource. Clients ignore unknown fields inside it."
+        }
+      }
+    }
+  },
+  "properties": {
+    "bundle_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Version of the export/import bundle envelope. Bump when breaking the wire format."
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "0.2.0",
+      "description": "Required. Identifies this interchange contract. Bump when the wire format changes."
+    },
+    "exported_at": {
+      "$ref": "#/$defs/datetime"
+    },
+    "organization": {
+      "$ref": "#/$defs/organization"
+    },
+    "service_types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/serviceType"
+      }
+    },
+    "songs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/song"
+      }
+    },
+    "plans": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/plan"
+      }
+    },
+    "usage": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/usageEvent"
+      },
+      "description": "Optional in a presentation offline bundle; required for rotation tooling and the Worship bot."
+    },
+    "live_state": {
+      "$ref": "#/$defs/liveState"
+    },
+    "api": {
+      "type": "object",
+      "description": "Draft HTTP contract. Not a runtime field of a bundle; documented here so both teams can map to it.",
+      "properties": {
+        "base": {
+          "type": "string",
+          "examples": [
+            "/v1"
+          ]
+        },
+        "rest": [
+          "GET    /v1/songs",
+          "POST   /v1/songs",
+          "GET    /v1/songs/{id}",
+          "PATCH  /v1/songs/{id}",
+          "GET    /v1/songs/{id}/arrangements",
+          "POST   /v1/songs/{id}/arrangements",
+          "GET    /v1/arrangements/{id}",
+          "PATCH  /v1/arrangements/{id}",
+          "PATCH  /v1/arrangements/{id}/chart",
+          "GET    /v1/songs/{id}/usage",
+          "GET    /v1/songs/rotation?service_type_id=&since=",
+          "GET    /v1/service-types",
+          "GET    /v1/plans?service_type_id=&from=&to=&updated_since=",
+          "POST   /v1/plans",
+          "GET    /v1/plans/{id}",
+          "PATCH  /v1/plans/{id}",
+          "POST   /v1/plans/{id}/items",
+          "PATCH  /v1/plans/{id}/items/{item_id}  (presentation app may write media_ref on announcement, sermon, and video items)",
+          "GET    /v1/live-state?plan_id=",
+          "PUT    /v1/live-state",
+          "GET    /v1/events?after_seq=   → changeEvent[] in seq order",
+          "GET    /v1/export?from=&to=&upcoming_days=  → Bundle (includes tombstones)",
+          "POST   /v1/import  ← Bundle (testing and restore)"
+        ],
+        "sync": "List/get endpoints accept ?updated_since= and return stable ids, updated_at, and deleted_at tombstones so the presentation app can refresh its local copy incrementally. Live state and change events also carry seq; GET /v1/events?after_seq= is the cursor for push gaps and reconnects. updated_at alone can collide — use seq.",
+        "push": "The server should support both: (1) Webhooks (HTTP POST of changeEvent objects: song.updated, plan.updated, live_state.updated, *.deleted, etc., each with a monotonic seq) and (2) a WebSocket at /v1/stream for the presentation machine and operator UIs. Confirm which the Swift app will implement first; plan to offer both.",
+        "auth": "v1: per-device and per-bot API tokens (Worship bot, presentation Mac, Companion, MCP). Google Workspace SSO for human users. If this is later offered to other churches, switch to per-organization tenancy; IDs stay unique."
+      }
+    },
+    "example": {
+      "description": "A compact example of one song, one arrangement, one weekend plan item, and live state. See the sibling 'example' property at the document root if present."
+    },
+    "tombstones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/tombstone"
+      },
+      "description": "Deleted resources that clients should drop from a local copy. Sync via updated_since also returns records with deleted_at set; this array is the compact form for bundles."
+    }
+  },
+  "example": {
+    "bundle_version": "1.0",
+    "schema_version": "0.2.0",
+    "exported_at": "2026-11-19T12:00:00-06:00",
+    "organization": {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "name": "Sound Church",
+      "timezone": "America/Chicago",
+      "concert_a_hz": 432,
+      "key_spelling": "sharps_preferred",
+      "created_at": "2026-11-19T12:00:00-06:00",
+      "updated_at": "2026-11-19T12:00:00-06:00"
+    },
+    "service_types": [
+      {
+        "id": "21111111-1111-4111-8111-111111111111",
+        "name": "Life Recovery",
+        "slug": "life-recovery",
+        "updated_at": "2026-11-19T12:00:00-06:00"
+      },
+      {
+        "id": "21111111-1111-4111-8111-111111111112",
+        "name": "Weekend Services",
+        "slug": "weekend-services",
+        "updated_at": "2026-11-19T12:00:00-06:00"
+      },
+      {
+        "id": "21111111-1111-4111-8111-111111111113",
+        "name": "Special Events",
+        "slug": "special-events",
+        "updated_at": "2026-11-19T12:00:00-06:00"
+      },
+      {
+        "id": "21111111-1111-4111-8111-111111111114",
+        "name": "Youth",
+        "slug": "youth",
+        "updated_at": "2026-11-19T12:00:00-06:00"
+      }
+    ],
+    "songs": [
+      {
+        "id": "31111111-1111-4111-8111-111111111111",
+        "title": "O Come All Ye Faithful",
+        "artists": [],
+        "themes": [
+          "Adoration",
+          "Christmas",
+          "Praise",
+          "Seasonal"
+        ],
+        "tags": [],
+        "notes": "",
+        "arrangements": [
+          {
+            "id": "41111111-1111-4111-8111-111111111111",
+            "song_id": "31111111-1111-4111-8111-111111111111",
+            "name": "Medley w/ All Hail King Jesus",
+            "kind": "medley",
+            "artist_or_version": null,
+            "bpm": null,
+            "length_seconds": null,
+            "meter": "4/4",
+            "concert_a_hz": null,
+            "chart_key": "D",
+            "keys": [
+              {
+                "id": "51111111-1111-4111-8111-111111111111",
+                "pitch": "D",
+                "mode": "major",
+                "label": "Original",
+                "is_original": true
+              },
+              {
+                "id": "51111111-1111-4111-8111-111111111112",
+                "pitch": "E",
+                "mode": "major",
+                "label": "Judson's Key",
+                "is_original": false
+              },
+              {
+                "id": "51111111-1111-4111-8111-111111111113",
+                "pitch": "G",
+                "mode": "major",
+                "label": null,
+                "is_original": false
+              }
+            ],
+            "chart_format": "pco_inline",
+            "chart_text": "VERSE 1\n[D]O come all ye [Asus]faithful\n[G2]Joyful and [D/F#]triumph-[Asus]ant\nCHORUS (2x)\n[D]O come, let us adore Him\n",
+            "chart_text_original": null,
+            "sequence": [
+              {
+                "section_id": "61111111-1111-4111-8111-111111111111"
+              },
+              {
+                "section_id": "61111111-1111-4111-8111-111111111112",
+                "repeat_note": "(2x)"
+              },
+              {
+                "section_id": "61111111-1111-4111-8111-111111111113"
+              },
+              {
+                "section_id": "61111111-1111-4111-8111-111111111112"
+              }
+            ],
+            "sections": [
+              {
+                "id": "61111111-1111-4111-8111-111111111111",
+                "label": "Verse 1",
+                "short": "V1",
+                "repeat": null
+              },
+              {
+                "id": "61111111-1111-4111-8111-111111111112",
+                "label": "Chorus",
+                "short": "C",
+                "repeat": 2
+              },
+              {
+                "id": "61111111-1111-4111-8111-111111111113",
+                "label": "Verse 2",
+                "short": "V2",
+                "repeat": null
+              }
+            ],
+            "notes": "Illustrative medley arrangement (name supplied by the Worship bot; not present under this exact title in the 3 Nov 2026 CSV).",
+            "tags": [],
+            "attachments": [
+              {
+                "id": "71111111-1111-4111-8111-111111111111",
+                "kind": "youtube",
+                "title": "Reference recording",
+                "url": "https://www.youtube.com/watch?v=example",
+                "updated_at": "2026-11-19T12:00:00-06:00"
+              },
+              {
+                "id": "71111111-1111-4111-8111-111111111112",
+                "kind": "spotify",
+                "title": "Reference recording",
+                "url": "https://open.spotify.com/track/example",
+                "updated_at": "2026-11-19T12:00:00-06:00"
+              },
+              {
+                "id": "71111111-1111-4111-8111-111111111113",
+                "kind": "apple_music",
+                "title": "Reference recording",
+                "url": "https://music.apple.com/us/album/example",
+                "updated_at": "2026-11-19T12:00:00-06:00"
+              }
+            ],
+            "created_at": "2026-11-19T12:00:00-06:00",
+            "updated_at": "2026-11-19T12:00:00-06:00",
+            "legacy": {
+              "pco_type": "Arrangement",
+              "imported_from": "manual"
+            },
+            "keep_original_spelling": false,
+            "chart_hash": "d8f3e79ef5395003da0451ab24afe88781fd727f5d0d2b20d8b7ce717c0946ee",
+            "chart_updated_at": "2026-11-19T12:00:00-06:00",
+            "chart_status": "ok"
+          }
+        ],
+        "attachments": [],
+        "created_at": "2026-11-19T12:00:00-06:00",
+        "updated_at": "2026-11-19T12:00:00-06:00",
+        "legacy": {
+          "pco_id": "2223125",
+          "pco_type": "Song",
+          "imported_from": "pco_csv"
+        }
+      }
+    ],
+    "plans": [
+      {
+        "id": "81111111-1111-4111-8111-111111111111",
+        "service_type_id": "21111111-1111-4111-8111-111111111112",
+        "title": "Weekend Services",
+        "series_title": null,
+        "notes": "",
+        "times": [
+          {
+            "id": "91111111-1111-4111-8111-111111111111",
+            "kind": "service",
+            "starts_at": "2026-12-20T09:00:00-06:00",
+            "ends_at": "2026-12-20T10:30:00-06:00",
+            "label": "Sunday 9:00"
+          }
+        ],
+        "items": [
+          {
+            "id": "a1111111-1111-4111-8111-111111111111",
+            "type": "header",
+            "position": 1,
+            "title": "Opening",
+            "updated_at": "2026-11-19T12:00:00-06:00"
+          },
+          {
+            "id": "a1111111-1111-4111-8111-111111111112",
+            "type": "song",
+            "position": 2,
+            "title": "O Come All Ye Faithful",
+            "song_id": "31111111-1111-4111-8111-111111111111",
+            "arrangement_id": "41111111-1111-4111-8111-111111111111",
+            "key": "E",
+            "key_id": "51111111-1111-4111-8111-111111111112",
+            "length_seconds": null,
+            "updated_at": "2026-11-19T12:00:00-06:00"
+          },
+          {
+            "id": "a1111111-1111-4111-8111-111111111113",
+            "type": "scripture",
+            "position": 3,
+            "title": "John 1:1-14",
+            "scripture_reference": "John 1:1-14",
+            "updated_at": "2026-11-19T12:00:00-06:00",
+            "scripture_translation": "ESV",
+            "scripture_ranges": [
+              {
+                "book": "John",
+                "start_chapter": 1,
+                "start_verse": 1,
+                "end_chapter": 1,
+                "end_verse": 14
+              }
+            ]
+          },
+          {
+            "id": "a1111111-1111-4111-8111-111111111114",
+            "type": "sermon",
+            "position": 4,
+            "title": "Sermon",
+            "length_seconds": 1800,
+            "updated_at": "2026-11-19T12:00:00-06:00",
+            "scripture_translation": "ESV",
+            "scripture_reference": "John 1:1-14",
+            "scripture_ranges": [
+              {
+                "book": "John",
+                "start_chapter": 1,
+                "start_verse": 1,
+                "end_chapter": 1,
+                "end_verse": 14
+              }
+            ],
+            "media_ref": {
+              "asset_id": "media_sermon_notes_deck",
+              "filename": "john-1-slides.mov",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "updated_at": "2026-11-19T12:00:00-06:00",
+              "updated_by": "presentation"
+            }
+          },
+          {
+            "id": "a1111111-1111-4111-8111-111111111115",
+            "type": "announcement",
+            "position": 5,
+            "title": "Announcements",
+            "updated_at": "2026-11-19T12:00:00-06:00",
+            "media_ref": {
+              "asset_id": "media_announcements_loop",
+              "filename": "announcements-2026-12-20.png",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "updated_at": "2026-11-19T12:00:00-06:00",
+              "updated_by": "presentation"
+            }
+          },
+          {
+            "id": "a1111111-1111-4111-8111-111111111117",
+            "type": "other",
+            "position": 6,
+            "title": "Instrumental underscore",
+            "presentation_hint": "no_lyrics",
+            "updated_at": "2026-11-19T12:00:00-06:00"
+          },
+          {
+            "id": "a1111111-1111-4111-8111-111111111116",
+            "type": "video",
+            "position": 7,
+            "title": "After-service invite",
+            "media_ref": {
+              "asset_id": "media_invite_2026",
+              "filename": "invite.mp4",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "updated_at": "2026-11-19T12:00:00-06:00",
+              "updated_by": "presentation"
+            },
+            "updated_at": "2026-11-19T12:00:00-06:00"
+          }
+        ],
+        "created_at": "2026-11-19T12:00:00-06:00",
+        "updated_at": "2026-11-19T12:00:00-06:00"
+      }
+    ],
+    "usage": [
+      {
+        "id": "b1111111-1111-4111-8111-111111111111",
+        "song_id": "31111111-1111-4111-8111-111111111111",
+        "arrangement_id": "41111111-1111-4111-8111-111111111111",
+        "plan_id": "81111111-1111-4111-8111-111111111111",
+        "service_type_id": "21111111-1111-4111-8111-111111111112",
+        "key": "E",
+        "occurred_at": "2026-12-24T00:00:00-06:00"
+      }
+    ],
+    "live_state": {
+      "plan_id": "81111111-1111-4111-8111-111111111111",
+      "current_item_id": "a1111111-1111-4111-8111-111111111112",
+      "current_section_id": "61111111-1111-4111-8111-111111111112",
+      "current_section_short": "C",
+      "current_slide": 0,
+      "current_slide_label": "Chorus",
+      "is_live": true,
+      "controller": "presentation",
+      "updated_at": "2026-12-20T09:12:00-06:00",
+      "updated_by": "presentation",
+      "plan_time_id": "91111111-1111-4111-8111-111111111111",
+      "current_slide_id": "sld_chorus_0",
+      "slide_count": 2,
+      "current_sequence_index": 1,
+      "seq": 1842
+    },
+    "tombstones": []
+  }
+}

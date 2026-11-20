@@ -24,6 +24,7 @@ let package = Package(
                 .linkedFramework("CoreFoundation"),
             ]
         ),
+        // PDFKit is linked by the app target.
         .target(
             name: "PresentationCore",
             dependencies: ["CNDI"],
@@ -32,6 +33,7 @@ let package = Package(
         .executableTarget(
             name: "PresentationApp",
             dependencies: ["PresentationCore", "CNDI"],
+            resources: [.copy("Resources")],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("Metal"),
@@ -42,6 +44,7 @@ let package = Package(
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("IOKit"),
+                .linkedFramework("PDFKit"),
                 .linkedFramework("AppKit"),
                 .linkedFramework("CoreGraphics"),
                 .linkedFramework("CoreText"),

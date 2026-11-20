@@ -151,6 +151,14 @@ DeckLink and AJA implement the same output and input plugin shape as NDI, but `s
 
 HX3 encode is a capability check: the installed public SDK exports no HX encoder symbol (`NDIlib_encoder_create` / `NDIlib_send_send_video_scatter`). The output kind exists so the UI and API can explain why it will not start.
 
+## Milestone 2
+
+An operator can run a service from a Planning App bundle without a network. The bundle is saved as one file per song and one file per plan under `Library/workspaces/sunday-services/`. Bibles live in `Library/bibles/` and are shared by every workspace. That layout is ready for a bring-your-own cloud folder and for more workspaces later. Those sync features are not built yet.
+
+Drop a `.json` bundle, a Zefania or OSIS `.xml` Bible, or a `.pdf` on the window. PDF pages become slides. `jn 3 16-18` looks up an imported Bible. Help → Resources opens a local page with download links and the control API. No Bible text is included.
+
+Sunday lock freezes setup changes and still allows next, clear, presets, and scripture. If the app is killed, the next launch restores the last live slide.
+
 ## What was measured
 
 MacBook Pro, Apple M1 Max, macOS 26.6.2, NDI SDK 6.4.0.2. Two NDI outputs (Main 1080p60 UYVY, Lower third 1080p60 UYVA straight alpha) plus a virtual output. Live input was a loopback of Main.
@@ -163,6 +171,8 @@ A separate NDI receiver, using the SDK the way Wirecast would, watched both sour
 | Lower third | 1920×1080 UYVA | 35987 | 59.98 | 12 | 0 | 4.3 ms | 61 ms |
 
 The app's own counters at the end of that run: compositor about 60 fps, GPU frame time about 4.5 ms, process CPU about 10%. `ps` showed the app near 10% CPU, the receiver near 3%, and the two sender processes near 17% and 25%. Live input had received about 38,600 frames with 191 drops, zero-copy reported true, and latency around 9 ms average (that figure includes the handoff into the compositor, so it is higher than the raw NDI receive time).
+
+After milestone 2, a 60 second receive of the same two outputs still passed: Main 59.85 fps UYVY and Lower third 59.85 fps UYVA, 3,591 frames each, 0 NDI-reported drops, 10 frame-number gaps. That is a few more gaps than the 10 minute run (12 gaps across 600 seconds). The rate itself held.
 
 Killing the Main sender process restarted only that process. Lower third kept sending. `pmset` showed `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` held by PresentationApp. The session was not locked, and no display cable was unplugged. Both attached displays were enumerated: the built-in panel and an HP VH240a.
 

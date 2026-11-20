@@ -20,6 +20,7 @@ struct RenderOutput {
 struct RenderSnapshot {
     var outputs: [RenderOutput] = []
     var slideLines: [String] = []
+    var slideImagePath: String?
     var slideReference: String?
     var slideType: ItemType = .song
     var slideCleared = false

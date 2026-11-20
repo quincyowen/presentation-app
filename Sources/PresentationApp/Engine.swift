@@ -35,6 +35,13 @@ final class Engine: ObservableObject, ShowControl {
     @Published var controlPort: UInt16 = 0
     @Published var frameToken = 0
     @Published var restarts: [UUID: Int] = [:]
+    @Published var sundayLock = false
+    @Published var checklist: [ServiceCheck] = []
+    @Published var networkWarning = ""
+    @Published var bibleNames: [String] = []
+    @Published var recoveredNote = ""
+    var operatorReady = false
+    let launchedAt = Date()
 
     let home: URL
     private let compositor: Compositor
@@ -100,6 +107,7 @@ final class Engine: ObservableObject, ShowControl {
         }
         CGDisplayRegisterReconfigurationCallback(displayCallback, Unmanaged.passUnretained(self).toOpaque())
         scheduleTimers()
+        bootstrapOperator()
         publishSnapshot()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let probes = VendorDriverProbe.all()
@@ -128,6 +136,7 @@ final class Engine: ObservableObject, ShowControl {
         }
         if let finder { pa_ndi_finder_destroy(finder) }
         log.write("shutdown")
+        persistLiveState(cleanShutdown: true)
         NSApp.terminate(nil)
     }
 
@@ -160,6 +169,7 @@ final class Engine: ObservableObject, ShowControl {
     }
 
     func setLinesPerSlide(_ value: Int) {
+        if sundayLock { statusLine = "Sunday lock is on. Line count stays as it is."; return }
         let currentID = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].id : nil
         linesPerSlide = max(1, min(4, value))
         plan = SamplePlan.make(linesPerSlide: linesPerSlide)
@@ -211,6 +221,7 @@ final class Engine: ObservableObject, ShowControl {
     }
 
     func addOutput(name: String, kind: OutputKind, width: Int, height: Int, fps: FrameRate, alpha: Bool, alphaMode: AlphaMode, sourceName: String, groups: String, displayUUID: String?, presetName: String, timingMark: Bool) throws -> OutputDescriptor {
+        try refuseIfSundayLocked()
         if kind == .ndiHX3 && pa_ndi_hx3_encode_available() == 0 {
             throw PluginError.unavailable(hx3Status)
         }
@@ -316,6 +327,8 @@ final class Engine: ObservableObject, ShowControl {
         systemCPU = cpu.system
         audioPlaying = audio.playing
         frameToken &+= 1
+        noteNetworkPermission()
+        if frameToken % 4 == 0 { refreshChecklist() }
         windows.sync(outputs: outputs, displays: displays, surface: { self.compositor.previewSurface(id: $0) })
         if frameToken % 20 == 0 {
             let pieces = outputs.map { output -> String in
@@ -368,7 +381,7 @@ final class Engine: ObservableObject, ShowControl {
         }
     }
 
-    private func publishSnapshot() {
+    func publishSnapshot() {
         let slide = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex] : nil
         var renderOutputs: [RenderOutput] = []
         for output in outputs {
@@ -390,6 +403,7 @@ final class Engine: ObservableObject, ShowControl {
         compositor.setSnapshot(RenderSnapshot(
             outputs: renderOutputs,
             slideLines: slide?.lines ?? [],
+            slideImagePath: slide?.imagePath,
             slideReference: slide?.reference,
             slideType: slide?.itemType ?? .song,
             slideCleared: cleared.contains(.slide),
@@ -412,6 +426,7 @@ final class Engine: ObservableObject, ShowControl {
             frame: 0,
             receiver: receiver?.bridge
         ))
+        if operatorReady { persistLiveState(cleanShutdown: false) }
     }
 
     private func broadcast() {
@@ -511,7 +526,7 @@ final class Engine: ObservableObject, ShowControl {
         return mach_absolute_time() * UInt64(info.numer) / UInt64(info.denom)
     }
 
-    private func onMain<T>(_ work: () throws -> T) rethrows -> T {
+    func onMain<T>(_ work: () throws -> T) rethrows -> T {
         if Thread.isMainThread { return try work() }
         return try DispatchQueue.main.sync(execute: work)
     }

@@ -269,9 +269,26 @@ public struct PlanSlide: Identifiable, Codable, Equatable {
     public var sectionLabel: String
     public var lines: [String]
     public var reference: String?
+    /// 0-based index of the plan item this slide belongs to.
+    public var itemIndex: Int = 0
+    /// Rasterized page or still, when the slide is not text.
+    public var imagePath: String?
+
+    public init(id: UUID, itemID: UUID, itemTitle: String, itemType: ItemType, sectionLabel: String, lines: [String], reference: String?, itemIndex: Int = 0, imagePath: String? = nil) {
+        self.id = id
+        self.itemID = itemID
+        self.itemTitle = itemTitle
+        self.itemType = itemType
+        self.sectionLabel = sectionLabel
+        self.lines = lines
+        self.reference = reference
+        self.itemIndex = itemIndex
+        self.imagePath = imagePath
+    }
 }
 
 public struct ServicePlan: Codable, Equatable {
+    public var id: String = ""
     public var organizationName: String
     public var title: String
     public var slides: [PlanSlide]

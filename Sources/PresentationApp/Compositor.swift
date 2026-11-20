@@ -281,12 +281,13 @@ final class Compositor {
     private func updateText(_ frame: RenderSnapshot) {
         let styles = frame.styles
         slide.update(
-            token: frame.slideCleared ? "cleared" : "\(frame.slideType.rawValue)|\(frame.slideLines.joined(separator: "\n"))|\(frame.slideReference ?? "")",
+            token: frame.slideCleared ? "cleared" : "\(frame.slideType.rawValue)|\(frame.slideLines.joined(separator: "\n"))|\(frame.slideReference ?? "")|\(frame.slideImagePath ?? "")",
             lines: frame.slideCleared ? [] : frame.slideLines,
             reference: frame.slideType == .scripture ? frame.slideReference : nil,
             style: styles.slideStyle(for: frame.slideType),
             role: .slide,
-            hook: frame.transitions[.slide] ?? .cut
+            hook: frame.transitions[.slide] ?? .cut,
+            imagePath: frame.slideCleared ? nil : frame.slideImagePath
         )
         lower.update(
             token: frame.lowerCleared ? "cleared" : "lt|\(frame.slideType.rawValue)|\(frame.slideLines.joined(separator: "\n"))|\(frame.slideReference ?? "")",
@@ -537,13 +538,13 @@ private final class TextPair {
         previousSurface = second.surface
     }
 
-    func update(token: String, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, hook: TransitionHook) {
+    func update(token: String, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, hook: TransitionHook, imagePath: String? = nil) {
         kind = hook.kind
         duration = hook.duration
         guard token != self.token else { return }
         swap(&current, &previous)
         swap(&currentSurface, &previousSurface)
-        TextRasterizer.render(surface: currentSurface, lines: lines, reference: reference, style: style, role: role)
+        TextRasterizer.render(surface: currentSurface, lines: lines, reference: reference, style: style, role: role, imagePath: imagePath)
         started = CACurrentMediaTime()
         self.token = token
     }

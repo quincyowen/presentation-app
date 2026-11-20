@@ -21,6 +21,8 @@ Working file for the build (not a Page). Created 2026-11-19 (America/Chicago). O
 
 Already fully in M1: 37. Partial in M1: 22. MVP features not fully in M1: 75.
 
+Milestone 2 (checked against the code on 2026-11-20) adds the operator run screen, an offline Planning App cache (one file per song and plan), Zefania and OSIS import with no bundled Bible text, PDF pages as slides, Sunday lock, crash recovery, the Local Network check, and the pre-service checklist. Decisions from Nov 19 are at the bottom of this file.
+
 ## Top 15 MVP features not yet in M1 (build order suggestion)
 1. **Service plan from Planning App, cached offline, with re-sync and ad-hoc edits** (#88–91). Nothing runs without the run list.
 2. **Song slide engine:** chord stripping, sections, arrangement sequence, reflow by lines, saved slide-break overrides, never shrink (#103–108).
@@ -93,10 +95,10 @@ Sources: PP UI: https://support.renewedvision.com/hc/en-us/articles/360041345954
 | 1 | Preview and Live panes side by side | EW, MS, OL, PR, FS | See exactly what comes next before it airs, next to what is live now. | MVP | ✅ M1 | Operator window shows Preview and Live side by side. |
 | 2 | Slide grid with thumbnails, click to take live | PP, FS, PR, EW | Every slide of the current item as a clickable tile. | MVP | ✅ M1 | Slide grid; click takes that slide live. |
 | 3 | Next / previous slide and item | All | Arrow keys, space, Page Up/Down; jump to next plan item. | MVP | ✅ M1 | Next/previous in the UI, API, and MCP. Right arrow, Space, Page Down, Left arrow, Page Up. |
-| 4 | Separate Run mode and Build mode | MS (Presenter vs Edit View), PR (On Air) | Volunteer run screen that can't accidentally edit content. | MVP |  |  |
+| 4 | Separate Run mode and Build mode | MS (Presenter vs Edit View), PR (On Air) | Volunteer run screen that can't accidentally edit content. | MVP | ◐ M2 partial | Sunday lock freezes setup during a service. There is not a separate Build mode yet. |
 | 5 | Go live from anywhere (on the fly) | EW, MS (lyrics/scripture on the fly), PR (Quick Screens) | Put a song, verse or image live without adding it to the plan first. | MVP |  |  |
 | 6 | Quick search (Cmd-F) across songs, media, Bible | PP, FS, EW, MS | Type a title or lyric line and take it live or add it to the plan. | MVP |  |  |
-| 7 | Slide colors and labels by section | PP, EW, FS | Verse/chorus/bridge colored tiles so the operator sees where they are. | MVP |  |  |
+| 7 | Slide colors and labels by section | PP, EW, FS | Verse/chorus/bridge colored tiles so the operator sees where they are. | MVP | ✅ M2 | Verse, chorus, bridge, and scripture tiles use different colors. |
 | 8 | Live output previews (multiview) in the operator window | PP, FS | Small live monitors of every output, including keyed lower third over checkerboard. | MVP | ◐ M1 partial | Each output has a live thumbnail in the operator window. |
 | 9 | Adjustable slide view (grid / list / full) | PR, PP 21.3 (view menu + custom keys) | Switch layouts while presenting. | v1 |  |  |
 | 10 | Full-service contiguous scroll | EW (Contiguous Schedule), WT | Whole plan as one scrolling list of slides. | v1 |  |  |
@@ -207,10 +209,10 @@ Sources: PP playlists: https://renewedvision.com/propresenter/media-and-slides �
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 88 | Service plan from Planning App, cached offline | PP/FS/PR (PCO import) | Load upcoming plans; Sunday needs no network. Integration point. | MVP |  |  |
-| 89 | Re-sync plan changes without duplicate songs | PP, FS; PR bug | Updates by id + updated_at; tombstones for deletes. Integration point. | MVP |  |  |
+| 88 | Service plan from Planning App, cached offline | PP/FS/PR (PCO import) | Load upcoming plans; Sunday needs no network. Integration point. | MVP | ✅ M2 | A Planning App bundle is cached as one song file and one plan file. Sunday can load that folder with no network. |
+| 89 | Re-sync plan changes without duplicate songs | PP, FS; PR bug | Updates by id + updated_at; tombstones for deletes. Integration point. | MVP | ◐ M2 partial | Re-import replaces files by id. There is no network updated_since sync yet. |
 | 90 | Plan headers / sections | PP (headers), PR (order of service) | Section dividers in the run list. | MVP |  |  |
-| 91 | Ad-hoc plan edits on Sunday | All | Add, move, remove items locally. | MVP |  |  |
+| 91 | Ad-hoc plan edits on Sunday | All | Add, move, remove items locally. | MVP | ◐ M2 partial | Scripture lookup and PDF pages can be added onto the running plan. Moving and deleting items is not built. |
 | 92 | Local song library mirror | All (own libraries) | Read-only mirror of Planning App songs, searchable offline. | MVP |  | Master copy lives in Planning App. |
 | 93 | Non-song presentations (announcements, sermon) | All | Local presentations with slides. | MVP |  |  |
 | 94 | Media bin with folders | PP, FS, EW, MS | Images/videos organized for quick use. | MVP |  |  |
@@ -228,12 +230,12 @@ Sources: PP reflow: https://support.renewedvision.com/hc/en-us/articles/34513457
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 103 | Chord chart parsing, chords stripped for lyric slides | PR, WT, FS (chords) | Read [G] inline chords; lyrics only on audience outputs. | MVP | ✅ M1 | Sample chart uses [inline] chords. They are stripped before the slide is drawn. |
-| 104 | Sections / groups with labels | PP, FS, EW | Verse, Chorus, Bridge with short codes. | MVP | ✅ M1 |  |
-| 105 | Arrangement / sequence per plan item | PP (Arrangements), PR (custom order), FS | Sing order from the plan; repeats per the agreed rule. | MVP | ✅ M1 | Sample sequence sings Verse 1, Verse 2, Verse 1, Verse 3. |
-| 106 | Reflow: lines per slide (1/2/4/stanza) | EW 8.1, PP (Reflow Editor), WT | One-click re-split. | MVP | ✅ M1 | 1, 2, or 4 lines per slide. Extra lines become the next slide. |
+| 103 | Chord chart parsing, chords stripped for lyric slides | PR, WT, FS (chords) | Read [G] inline chords; lyrics only on audience outputs. | MVP | ✅ M2 | Sample chart uses [inline] chords. They are stripped before the slide is drawn. Planning bundle charts are stripped before they reach the screen. |
+| 104 | Sections / groups with labels | PP, FS, EW | Verse, Chorus, Bridge with short codes. | MVP | ✅ M2 | Sections follow the arrangement, matched case-insensitively. |
+| 105 | Arrangement / sequence per plan item | PP (Arrangements), PR (custom order), FS | Sing order from the plan; repeats per the agreed rule. | MVP | ✅ M2 | Sample sequence sings Verse 1, Verse 2, Verse 1, Verse 3. sequence and sequence_override are the singing order. The sample sings Verse 1 twice. |
+| 106 | Reflow: lines per slide (1/2/4/stanza) | EW 8.1, PP (Reflow Editor), WT | One-click re-split. | MVP | ✅ M2 | 1, 2, or 4 lines per slide. Extra lines become the next slide. 1, 2, or 4 lines. Extra lines become the next slide. |
 | 107 | Manual slide break overrides saved per arrangement | PP, EW | Our overrides keyed by arrangement + chart revision. | MVP |  |  |
-| 108 | Flow to a new slide instead of shrinking text | PR complaint | Never shrink lyrics to fit; split instead. | MVP | ✅ M1 | Reflow splits. Font size is not reduced to fit. |
+| 108 | Flow to a new slide instead of shrinking text | PR complaint | Never shrink lyrics to fit; split instead. | MVP | ✅ M2 | Reflow splits. Font size is not reduced to fit. Text is split, then auto-fit only down to a readable floor. |
 | 109 | Auto-paginate long text | MS (Auto-Paginated Text) | Long passages break at natural points. | MVP |  |  |
 | 110 | Live quick edit of a typo | PP (Quick Edit), FS | Fix text while live without leaving Run mode. | MVP |  |  |
 | 111 | Auto-section pasted lyrics | FS (auto labels) | Paste raw text and get sections. | v1 |  |  |
@@ -243,24 +245,24 @@ Sources: PP reflow: https://support.renewedvision.com/hc/en-us/articles/34513457
 | 115 | Lyric scrolling | PR | Lyrics scroll with the song. | later |  |  |
 | 116 | Text animations (by character/word/line) | PP 22 | Animated lyric reveals. | later |  |  |
 | 117 | MultiTracks / Playback / Prime sync | PP, PR, WT | Import cues and follow MIDI from tracks apps. | later |  |  |
-| 118 | SongSelect import | PP, EW, MS, PR, WT | CCLI song search/import. | skip |  | Sound Church doesn't use CCLI (17 U.S.C. 110(3)); product add-on later. |
-| 119 | CCLI auto-reporting and copyright footer | PP, EW, MS, PR, WT | Report usage; copyright line on slides. | skip |  | Same as above. |
+| 118 | SongSelect import | PP, EW, MS, PR, WT | CCLI song search/import. | later |  | Decision Nov 19: optional later module for other churches. Off by default. Sound Church does not use CCLI. |
+| 119 | CCLI auto-reporting and copyright footer | PP, EW, MS, PR, WT | Report usage; copyright line on slides. | later |  | Decision Nov 19: same optional later module. Keep an extensible song-metadata field so this can be added without a schema break. |
 
 ## H. Scripture / Bible
 Sources: PP Bibles: https://support.renewedvision.com/hc/en-us/articles/360041347594 · multi-version: https://support.renewedvision.com/hc/en-us/articles/360041814253 · EW: https://easyworship.com/software/features · MS: https://www.mediashout.com/features/
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 120 | Offline Bible translations bundled | PP (125), EW (99), MS (70), PR, FS | Text you are licensed to ship; works offline. | MVP |  |  |
-| 121 | Smart reference entry | All | 'jn 3 16-18' parses to a passage. | MVP |  |  |
-| 122 | Scripture on the fly | MS, PR, PP, EW | Pastor goes off-script; operator puts any verse up fast. | MVP |  |  |
-| 123 | Verse splitting and sizing | All | One verse per slide or fill to N lines; never shrink. | MVP |  |  |
-| 124 | Scripture theme: verse and reference styled separately | PP | Reference as its own text field. | MVP |  |  |
-| 125 | Scripture plan items from Planning App | PP, PR, FS (PCO) | Reference + translation from the plan item. Integration point. | MVP |  |  |
+| 120 | Offline Bible translations bundled | PP (125), EW (99), MS (70), PR, FS | Text you are licensed to ship; works offline. | MVP |  | Decision Nov 19: do not bundle Bible text. The church imports a licensed Zefania or OSIS file. |
+| 121 | Smart reference entry | All | 'jn 3 16-18' parses to a passage. | MVP | ✅ M2 | jn 3 16-18 and 1 cor 13:4-7 parse. |
+| 122 | Scripture on the fly | MS, PR, PP, EW | Pastor goes off-script; operator puts any verse up fast. | MVP | ✅ M2 | Show scripture from the run screen and POST /v1/scripture. Requires an imported Bible. |
+| 123 | Verse splitting and sizing | All | One verse per slide or fill to N lines; never shrink. | MVP | ✅ M2 | Verses are split onto slides at the line cap. |
+| 124 | Scripture theme: verse and reference styled separately | PP | Reference as its own text field. | MVP | ✅ M2 | The scripture lower third draws the reference in its own style. |
+| 125 | Scripture plan items from Planning App | PP, PR, FS (PCO) | Reference + translation from the plan item. Integration point. | MVP | ✅ M2 | Plan items supply scripture_reference, scripture_text, and scripture_translation. |
 | 126 | Next verse button | PR | Extend past the planned range with one click. | v1 |  |  |
 | 127 | Trim to partial verse | PR complaint | Show part of a verse. | v1 |  |  |
 | 128 | Keyword search | EW, PP | Find 'rejoice' across a translation. | v1 |  |  |
-| 129 | Bible import formats (OSIS, Zefania, USFM) | FS | Add translations from files. | v1 |  |  |
+| 129 | Bible import formats (OSIS, Zefania, USFM) | FS | Add translations from files. | MVP | ✅ M2 | Zefania XML and OSIS XML, including drag-and-drop. No Bible text is bundled. |
 | 130 | Multiple translations side by side | PP, MS (Dual Bibles), FS | Two versions on one slide. | later |  |  |
 | 131 | Continuous-scroll reader | EW | Read a book in one scroll. | later |  |  |
 | 132 | Online translations (API.Bible) | FS | Fetch licensed text online. | later |  |  |
@@ -271,10 +273,10 @@ Sources: PP media & slides: https://renewedvision.com/propresenter/media-and-sli
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 134 | Text styling (font, size, color, outline, shadow, spacing) | All | Core text formatting. | MVP |  |  |
+| 134 | Text styling (font, size, color, outline, shadow, spacing) | All | Core text formatting. | MVP | ◐ M2 partial | Styles set font, size, and color. Auto-fit respects a minimum size. No full style editor. |
 | 135 | Auto-fit within limits | All | Fit to box with a minimum size. | MVP |  |  |
-| 136 | Themes / templates | PP, EW, MS, FS, PR | Fonts, colors, backgrounds set once and applied everywhere. | MVP |  |  |
-| 137 | Lower-third templates (lyrics vs scripture) | Ours, FS, EW | Two LT looks Sound Church uses. | MVP | ◐ M1 partial | Song and scripture lower-third styles ship in the style library. No template editor. |
+| 136 | Themes / templates | PP, EW, MS, FS, PR | Fonts, colors, backgrounds set once and applied everywhere. | MVP | ◐ M2 partial | A style library ships for song and scripture. It is not a template editor. |
+| 137 | Lower-third templates (lyrics vs scripture) | Ours, FS, EW | Two LT looks Sound Church uses. | MVP | ✅ M2 | Song and scripture lower-third styles ship in the style library. No template editor. Song and scripture lower thirds are chosen from the plan item type. |
 | 138 | Video/image background per slide or item | All | Motion loop behind lyrics. | MVP |  |  |
 | 139 | Speaker / slide notes | PP, FS, PR | Notes shown on stage only. | MVP |  |  |
 | 140 | Shapes, images, media objects | PP, EW, FS, PR | Basic slide building. | v1 |  |  |
@@ -296,10 +298,10 @@ Sources: PP PowerPoint: https://support.renewedvision.com/hc/en-us/articles/4537
 
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
-| 153 | PDF and image-sequence import | PP, FS (PDF) | Sermon slides from any app. | MVP |  |  |
-| 154 | PowerPoint import, editable | PP 21/22, MS, FS, EW, PR | Native .pptx, no Office needed; option without backgrounds. | v1 |  |  |
+| 153 | PDF and image-sequence import | PP, FS (PDF) | Sermon slides from any app. | MVP | ✅ M2 | Each PDF page becomes a slide. |
+| 154 | PowerPoint import, editable | PP 21/22, MS, FS, EW, PR | Native .pptx, no Office needed; option without backgrounds. | v1 |  | Decision Nov 19: PPTX import is v1, including an option without backgrounds. |
 | 155 | PowerPoint as images | PP | Pixel-perfect sermon decks. | v1 |  |  |
-| 156 | Keynote import | PR, PP (Mac) | Mac-native decks. | v1 |  |  |
+| 156 | Keynote import | PR, PP (Mac) | Mac-native decks. | v1 |  | Decision Nov 19: Keynote import is v1, through Keynote when it is installed, otherwise from an exported PDF or PPTX. |
 | 157 | ProPresenter library / .proBundle import | FS | Migrate presentations, props, themes from PP. | v1 |  |  |
 | 158 | Media relink for missing files | PP, FS | Find moved media before Sunday. | MVP |  |  |
 | 159 | Export / backup bundle | PP, FS | Portable backup of library and settings. | v1 |  |  |
@@ -450,11 +452,27 @@ Sources: Freeze incident: /home/box/sound-church-kb/projects/propresenter-ndi-da
 | # | Feature | Apps that have it | What it is | Priority | Milestone 1 | Skip reason / notes |
 |---|---|---|---|---|---|---|
 | 246 | Native arm64 + Metal rendering | Ours (FS slow under Rosetta) | GPU compositing and color conversion. | MVP | ✅ M1 | arm64. Composite and YUV conversion are Metal compute shaders. |
-| 247 | Sunday lock (no updates, no settings changes) | Ours (PP/EW update regressions) | Freeze version and config for service days. | MVP |  |  |
-| 248 | Autosave and crash recovery to exact live state | FS (restore output) | Relaunch shows what was on screen. | MVP |  |  |
-| 249 | NDI Local Network permission check after restart | Ours (Tahoe drops permission) | Detect and warn on launch. | MVP |  |  |
-| 250 | Pre-service checklist | Ours | Missing media/fonts, outputs attached, NDI receivers connected. | MVP |  |  |
+| 247 | Sunday lock (no updates, no settings changes) | Ours (PP/EW update regressions) | Freeze version and config for service days. | MVP | ✅ M2 | Sunday lock blocks setup changes and still allows next, clear, looks, and scripture. |
+| 248 | Autosave and crash recovery to exact live state | FS (restore output) | Relaunch shows what was on screen. | MVP | ✅ M2 | Live state is written atomically. A restart after a crash restores the last slide. |
+| 249 | NDI Local Network permission check after restart | Ours (Tahoe drops permission) | Detect and warn on launch. | MVP | ✅ M2 | If this Mac cannot see its own NDI sources, the checklist warns about Local Network permission. |
+| 250 | Pre-service checklist | Ours | Missing media/fonts, outputs attached, NDI receivers connected. | MVP | ✅ M2 | The run screen and GET /v1/checklist show the pre-service list. |
 | 251 | Logs and diagnostics export | PP, FS | One-click bundle. | MVP | ◐ M1 partial | logs/frame-timing.log records fps, drops, and per-output timing. No one-click bundle. |
 | 252 | CPU/GPU/thermal HUD | Ours | Spot overload before it freezes. | v1 | ✅ M1 | Operator stats show fps, GPU frame time, and process/system CPU. |
 | 253 | Settings export/import | PP, FS | Move setup between Macs. | v1 |  |  |
 | 254 | Published benchmark (4 NDI outputs on M1 Ultra) | Ours | Marketing proof. | later |  |  |
+
+## Decision (Nov 19, 2026, Judson): Bibles
+- No paid per-install Bible add-ons (ProPresenter's ~$15 per translation per install is a cash grab).
+- MVP: built-in downloader for free/open Bible repositories (FreeShow-style links): public-domain and openly licensed translations (KJV, WEB, BSB, ASV, etc.).
+- MVP: user import of translations the church is licensed for (common open formats such as Zefania/OSIS/USFX), stored per install by the user.
+- v1: optional online passage lookup via API.Bible or similar (user's own key), offline cache for Sunday.
+- Product note: the app must not bundle copyrighted modern translations (NIV/ESV/NLT) itself; churches bring their own.
+- Model to follow (Judson, Nov 19): FreeShow's Resource Portal (https://freeshow.app/resources). Don't bundle Bibles; link to free sources and import what the user downloads. Scripture sources listed there: a 'Bible List' database (1550+ XML Bibles), Zefania XML on SourceForge (250+), Zefania XML on ph4 (150+), and OSIS XML on GitHub (150+). MVP importers: Zefania XML and OSIS XML (plus drag-and-drop install). Users must respect each file's own license.
+- Same portal idea for media (v1): links to free and paid background sources (Pexels, Pixabay, Unsplash, CreationSwap, MotionBolt, Church Media Drop, MotionWorship, StoryLoop, etc.).
+- Decision (Judson, Nov 19): ship the Resources page INSIDE the app bundle as a local HTML page (Help > Resources opens it in the default browser or an in-app web view); no public website yet. Sections: Scriptures (Bible sources + how to import), Backgrounds/media, Tools (our control API docs, Companion module, Stream Deck, MCP). MVP.
+- Decision (Judson, Nov 19): "bring your own cloud" sync, the equivalent of ProPresenter 22 Cloud. The library (media, themes/styles, presets, per-song presentation overrides, playlists cache) lives in a user-chosen folder that any sync client keeps locally: Google Drive for desktop (mirror mode), Synology Drive, Dropbox, OneDrive, iCloud Drive, Nextcloud. Requirements: always work from the local copy (offline-safe on Sunday); require "available offline / mirror" mode and warn when files are online-only placeholders; conflict-safe file format (one file per item, atomic writes, no single big database, per-machine lock and conflict copies detected and surfaced); never write while a service is live unless the operator saves; watch the folder for changes from other machines. Priority v1 (not MVP), but design the storage layout for it from day one.
+- Decision (Judson, Nov 19): Workspaces (like ProPresenter Workspaces). Separate workspaces per ministry, e.g. Sunday Services, Youth, VBS, Life Recovery, each with its own library, styles, presets and output setup, and each able to sync through its own cloud folder. Collaborative editing from home: a pastor, tech director or worship pastor builds at home and it syncs to the main presentation machine. Needs per-item change tracking, live presence ("Sarah is editing Song X"), safe merging, and a Sunday-safe rule: incoming changes to a live item queue until the operator accepts them. Shared global resources (Bibles, fonts) across workspaces. Priority v1, designed into the storage layout from day one; it pairs with Planning App's service types (Life Recovery, Weekend Services, Special Events, Youth).
+- Decision (Judson, Nov 19): integrations from the get-go (MVP where possible), built as a pluggable "plan source" layer that all map into the Planning App schema: our own Planning App (primary), Planning Center Services (official API, OAuth), Subsplash (media/church app; check its API), and other worship planners (WorshipTools Planning, Elvanto/Tithely, Church Community Builder, Rock RMS, ChurchTrac, Breeze, etc.; research which have public APIs). Fallback for any planner: import of exported files (CSV, ChordPro, OpenSong, OpenLyrics, ProPresenter/EasyWorship/MediaShout song files).
+- Decision (Judson, Nov 19): CCLI integration goes on the roadmap as a LOW priority ("later"), as an optional module for other churches (song numbers, display footer, usage reporting, SongSelect import if partnership is available). Off by default; Sound Church itself doesn't use it (17 U.S.C. 110(3)). Keep an optional, extensible song-metadata field so it can be added without a schema break.
+- Decision (Judson, Nov 19): import PowerPoint (.pptx; as images and, where possible, editable text, plus an option without backgrounds for lower thirds like ProPresenter 22), PDF import (each page becomes a slide) and PDF export (service handouts, slide decks, stage notes), and Apple Keynote import (.key, converted through Keynote on the Mac when installed, else from Keynote-exported PDF/PPTX). Priority: PDF import MVP (sermon slides); PPTX and Keynote import v1; PDF export v1.
+- Decision (Judson, Nov 19): Google Slides import too (v1): sign in with Google and pick a deck (Slides API export to PPTX/PDF, then the same importer), or import a downloaded .pptx/.pdf. Optional re-sync when the deck changes.

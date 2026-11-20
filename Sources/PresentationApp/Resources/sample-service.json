@@ -1,0 +1,57 @@
+{
+  "schema_version": "0.2.0",
+  "organization": { "name": "Sample Congregation" },
+  "songs": [
+    {
+      "id": "31111111-1111-4111-8111-111111111111",
+      "title": "Amazing Grace",
+      "arrangements": [
+        {
+          "id": "41111111-1111-4111-8111-111111111111",
+          "name": "Default Arrangement",
+          "chart_format": "pco_inline",
+          "chart_key": "G",
+          "chart_text": "VERSE 1\n[G]Amazing grace how [C]sweet the [G]sound\nThat [G]saved a [D]wretch like [G]me\n[G]I once was [G7]lost but [C]now I'm [G]found\nWas [Em]blind but [D]now I [G]see\n\nVERSE 2\n[G]'Twas grace that [C]taught my [G]heart to fear\nAnd [G]grace my [D]fears re[G]lieved\nHow [G]precious [G7]did that [C]grace ap[G]pear\nThe [Em]hour I [D]first be[G]lieved\n\nVERSE 3\n[G]When we've been [C]there ten [G]thousand years\nBright [G]shining [D]as the [G]sun\nWe've [G]no less [G7]days to [C]sing God's [G]praise\nThan [Em]when we [D]first be[G]gun\n",
+          "sections": [
+            { "id": "61111111-1111-4111-8111-111111111111", "label": "Verse 1", "short": "V1" },
+            { "id": "61111111-1111-4111-8111-111111111112", "label": "Verse 2", "short": "V2" },
+            { "id": "61111111-1111-4111-8111-111111111113", "label": "Verse 3", "short": "V3" }
+          ],
+          "sequence": [
+            { "section_id": "61111111-1111-4111-8111-111111111111" },
+            { "section_id": "61111111-1111-4111-8111-111111111112" },
+            { "section_id": "61111111-1111-4111-8111-111111111111" },
+            { "section_id": "61111111-1111-4111-8111-111111111113" }
+          ]
+        }
+      ]
+    }
+  ],
+  "plans": [
+    {
+      "id": "71111111-1111-4111-8111-111111111111",
+      "title": "Sample service",
+      "items": [
+        {
+          "id": "81111111-1111-4111-8111-111111111111",
+          "type": "song",
+          "position": 1,
+          "title": "Amazing Grace",
+          "song_id": "31111111-1111-4111-8111-111111111111",
+          "arrangement_id": "41111111-1111-4111-8111-111111111111",
+          "updated_at": "2026-11-19T12:00:00-06:00"
+        },
+        {
+          "id": "81111111-1111-4111-8111-111111111112",
+          "type": "scripture",
+          "position": 2,
+          "title": "John 1:1-5",
+          "scripture_reference": "John 1:1-5",
+          "scripture_translation": "KJV",
+          "scripture_text": "In the beginning was the Word, and the Word was with God, and the Word was God.\nThe same was in the beginning with God.\nAll things were made by him; and without him was not any thing made that was made.\nIn him was life; and the life was the light of men.\nAnd the light shineth in darkness; and the darkness comprehended it not.",
+          "updated_at": "2026-11-19T12:00:00-06:00"
+        }
+      ]
+    }
+  ]
+}

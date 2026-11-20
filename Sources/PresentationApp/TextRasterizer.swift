@@ -5,7 +5,7 @@ import IOSurface
 import PresentationCore
 
 enum TextRasterizer {
-    static func render(surface: IOSurface, lines: [String], reference: String?, style: ContentStyle, role: RasterRole) {
+    static func render(surface: IOSurface, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, imagePath: String? = nil) {
         let width = surface.width
         let height = surface.height
         guard width > 0, height > 0 else { return }
@@ -25,6 +25,10 @@ enum TextRasterizer {
         ) else { return }
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
+        if role == .slide, let imagePath, let image = NSImage(contentsOfFile: imagePath) {
+            drawImage(image, in: context, bounds: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+            return
+        }
         let capped = Array(lines.prefix(max(1, style.lineCap)))
         switch role {
         case .slide:
@@ -59,7 +63,8 @@ enum TextRasterizer {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
-        let font = NSFont(name: style.fontName, size: style.fontSize) ?? NSFont.systemFont(ofSize: style.fontSize, weight: .medium)
+        let fitted = fittedSize(lines: lines, style: style, width: rect.width, height: max(40, rect.height - 40))
+        let font = NSFont(name: style.fontName, size: fitted) ?? NSFont.systemFont(ofSize: fitted, weight: .medium)
         let text = lines.joined(separator: "\n")
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -86,6 +91,35 @@ enum TextRasterizer {
             NSAttributedString(string: reference, attributes: referenceAttributes).draw(with: refRect, options: [.usesLineFragmentOrigin])
         }
         NSAttributedString(string: text, attributes: attributes).draw(with: textRect, options: [.usesLineFragmentOrigin])
+    }
+
+    /// Shrinks toward a floor so a long line still fits, and stops before the text becomes unreadably small.
+    private static func fittedSize(lines: [String], style: ContentStyle, width: CGFloat, height: CGFloat) -> CGFloat {
+        let floor = max(28, style.fontSize * 0.62)
+        var size = style.fontSize
+        let text = lines.joined(separator: "\n")
+        while size > floor {
+            let font = NSFont(name: style.fontName, size: size) ?? NSFont.systemFont(ofSize: size)
+            let bounds = (text as NSString).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font]
+            )
+            if bounds.height <= height { return size }
+            size -= 2
+        }
+        return floor
+    }
+
+    private static func drawImage(_ image: NSImage, in context: CGContext, bounds: CGRect) {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
+        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        let fitted = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        let origin = CGPoint(x: (bounds.width - fitted.width) / 2, y: (bounds.height - fitted.height) / 2)
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(bounds)
+        context.draw(cgImage, in: CGRect(origin: origin, size: fitted))
     }
 
     private static func cg(_ color: RGBAColor) -> CGColor {

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Presentation resources</title>
+  <style>
+    body { font: 17px/1.5 -apple-system, Helvetica, sans-serif; margin: 2.5rem auto; max-width: 42rem; color: #1c1c1c; }
+    h1 { font-size: 1.8rem; }
+    h2 { margin-top: 2rem; }
+    a { color: #0b3d91; }
+    code { background: #f2f2f2; padding: 0.1rem 0.3rem; }
+  </style>
+</head>
+<body>
+  <h1>Resources</h1>
+  <p>This page ships inside the app. It does not include Bible text, lyrics, or media. Download what your church is allowed to use, then import the file.</p>
+
+  <h2>Scriptures</h2>
+  <p>Import a translation you are licensed to use. Drag a <strong>Zefania XML</strong> or <strong>OSIS XML</strong> file onto the run window. The file is stored on this Mac, one translation per file, and is available offline. This app never bundles a Bible.</p>
+  <ul>
+    <li><a href="https://freeshow.app/resources">FreeShow resources</a> lists the same kind of free scripture downloads this page points at.</li>
+    <li><a href="https://sourceforge.net/projects/zefania-sharp/files/Bible/">Zefania XML on SourceForge</a></li>
+    <li><a href="https://github.com/scrollmapper/bible_databases">OSIS and other open Bible databases on GitHub</a></li>
+  </ul>
+  <p>After import, type a reference such as <code>jn 3 16-18</code> or call <code>POST /v1/scripture</code>. Public-domain translations such as the King James Version can be imported. Modern translations stay with the church that licensed them.</p>
+
+  <h2>Backgrounds and media</h2>
+  <p>Bring your own stills and loops. Useful free libraries:</p>
+  <ul>
+    <li><a href="https://www.pexels.com">Pexels</a></li>
+    <li><a href="https://pixabay.com">Pixabay</a></li>
+    <li><a href="https://unsplash.com">Unsplash</a></li>
+  </ul>
+  <p>Paid church-media libraries are a later choice, not something this app sells. Sermon decks import today as PDF: each page becomes a slide. PowerPoint, Keynote, and Google Slides come later.</p>
+
+  <h2>Tools</h2>
+  <p>The operator window and outside controllers share one local API on <code>127.0.0.1:8742</code>.</p>
+  <ul>
+    <li><code>POST /v1/next</code> and <code>POST /v1/previous</code></li>
+    <li><code>POST /v1/go</code> with <code>{"slide": 0}</code></li>
+    <li><code>POST /v1/items/{index}/go</code> takes a plan item</li>
+    <li><code>POST /v1/layers/{layer}/clear</code> and <code>POST /v1/clear</code></li>
+    <li><code>POST /v1/look</code> with <code>{"name": "Lower third"}</code></li>
+    <li><code>POST /v1/scripture</code> with <code>{"reference": "jn 3 16-18"}</code></li>
+    <li><code>GET /v1/checklist</code> for the pre-service list</li>
+  </ul>
+  <p>Bitfocus Companion and a Stream Deck should call this API. A small MCP server, <code>presentation-mcp</code>, speaks the same actions on standard input for an assistant. OSC and a packaged Companion module are not in this build yet.</p>
+</body>
+</html>

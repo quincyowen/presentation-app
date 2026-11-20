@@ -59,6 +59,11 @@ let tools: [[String: Any]] = [
     tool("add_output", "Add an output", ["name": stringSchema("Output name"), "kind": stringSchema("ndiFull, virtualOutput, physicalDisplay, window, ndiHX3, decklink, or aja")]),
     tool("remove_output", "Remove an output", ["id": stringSchema("Output id")]),
     tool("list_presets", "Named output presets"),
+    tool("go_to_item", "Take a plan item live", ["item": intSchema("Zero-based plan item index")]),
+    tool("pick_look", "Switch the program output preset", ["name": stringSchema("Audience, Lower third, Full mix, or Lobby")]),
+    tool("show_scripture", "Look up a reference in an imported Bible", ["reference": stringSchema("For example jn 3 16-18")]),
+    tool("sunday_lock", "Freeze or unfreeze setup changes", ["enabled": ["type": "boolean", "description": "True locks setup"]]),
+    tool("checklist", "Pre-service checklist"),
 ]
 
 func tool(_ name: String, _ description: String, _ properties: [String: Any] = [:]) -> [String: Any] {
@@ -113,6 +118,17 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
     case "remove_output":
         return callAPI(method: "DELETE", path: "/v1/outputs/\(arguments["id"]?.any as? String ?? "")", body: nil)
     case "list_presets": return callAPI(method: "GET", path: "/v1/presets", body: nil)
+    case "go_to_item":
+        let item = Int(arguments["item"]?.any as? Double ?? 0)
+        return callAPI(method: "POST", path: "/v1/items/\(item)/go", body: [:])
+    case "pick_look":
+        return callAPI(method: "POST", path: "/v1/look", body: ["name": arguments["name"]?.any as? String ?? "Audience"])
+    case "show_scripture":
+        return callAPI(method: "POST", path: "/v1/scripture", body: ["reference": arguments["reference"]?.any as? String ?? ""])
+    case "sunday_lock":
+        let enabled = arguments["enabled"]?.any as? Bool ?? true
+        return callAPI(method: "POST", path: "/v1/sunday-lock", body: ["enabled": enabled])
+    case "checklist": return callAPI(method: "GET", path: "/v1/checklist", body: nil)
     default: return "{\"error\":\"unknown tool\"}"
     }
 }

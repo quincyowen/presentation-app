@@ -7,6 +7,7 @@ struct OperatorView: View {
     @ObservedObject var engine: Engine
     @State private var showAdd = false
     @State private var messageDraft = ""
+    @State private var scriptureDraft = "jn 3 16-18"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +26,27 @@ struct OperatorView: View {
         .foregroundStyle(.white)
         .sheet(isPresented: $showAdd) { AddOutputSheet(engine: engine) }
         .onAppear { installKeys() }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    DispatchQueue.main.async { engine.importFiles([url]) }
+                }
+            }
+            return true
+        }
+    }
+
+    private var currentItem: Int {
+        engine.plan.slides.indices.contains(engine.liveIndex) ? engine.plan.slides[engine.liveIndex].itemIndex : 0
+    }
+
+    private var serviceItems: [(index: Int, title: String, kind: String)] {
+        var seen: [Int: (String, String)] = [:]
+        for slide in engine.plan.slides where seen[slide.itemIndex] == nil {
+            seen[slide.itemIndex] = (slide.itemTitle, slide.itemType.rawValue)
+        }
+        return seen.keys.sorted().map { ($0, seen[$0]!.0, seen[$0]!.1) }
     }
 
     private var header: some View {
@@ -45,6 +67,27 @@ struct OperatorView: View {
     private var serviceList: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Service").font(.headline)
+            if !engine.recoveredNote.isEmpty {
+                Text(engine.recoveredNote).font(.caption).foregroundStyle(.yellow)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(serviceItems, id: \.index) { item in
+                        Button { engine.goToItem(item.index) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title).font(.subheadline.weight(.semibold))
+                                Text(item.kind).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(item.index == currentItem ? Color.white.opacity(0.16) : Color.white.opacity(0.05))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Text("Slides").font(.headline)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                     ForEach(Array(engine.plan.slides.enumerated()), id: \.element.id) { index, slide in
@@ -73,8 +116,8 @@ struct OperatorView: View {
         .frame(minWidth: 280, maxWidth: 360)
     }
 
-    private var previewPane: some View { textPane(title: "Preview", slide: engine.plan.slides.indices.contains(engine.previewIndex) ? engine.plan.slides[engine.previewIndex] : nil) }
-    private var livePane: some View { textPane(title: "Live", slide: engine.plan.slides.indices.contains(engine.liveIndex) ? engine.plan.slides[engine.liveIndex] : nil) }
+    private var previewPane: some View { textPane(title: "Preview · next", slide: engine.plan.slides.indices.contains(engine.previewIndex) ? engine.plan.slides[engine.previewIndex] : nil) }
+    private var livePane: some View { textPane(title: "Program", slide: engine.plan.slides.indices.contains(engine.liveIndex) ? engine.plan.slides[engine.liveIndex] : nil) }
 
     private func textPane(title: String, slide: PlanSlide?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -97,6 +140,7 @@ struct OperatorView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
+            checklistBar
             HStack {
                 Button("Previous") { engine.previous() }
                 Button("Next") { engine.next() }.keyboardShortcut(.defaultAction)
@@ -115,6 +159,17 @@ struct OperatorView: View {
                 Button("Mask edges") { engine.maskEnabled = true; engine.cleared.remove(.mask) }
                 Button("Audio cue") { engine.playCue() }
                 Button("Audio bed") { engine.playBed() }
+                Button(engine.sundayLock ? "Sunday lock on" : "Sunday lock off") { engine.setSundayLock(!engine.sundayLock) }
+                Button("Resources") { engine.openResources() }
+            }
+            HStack {
+                TextField("Scripture, such as jn 3 16-18", text: $scriptureDraft)
+                Button("Show scripture") {
+                    do { try engine.showScripture(scriptureDraft) } catch { engine.statusLine = error.localizedDescription }
+                }
+                ForEach(engine.presets) { preset in
+                    Button(preset.name) { try? engine.applyLook(preset.name) }
+                }
             }
             HStack {
                 Text("Live input")
@@ -136,6 +191,23 @@ struct OperatorView: View {
         }
         .padding(.horizontal, 12)
         .buttonStyle(.bordered)
+    }
+
+    private var checklistBar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Before the service").font(.headline)
+            ForEach(engine.checklist) { item in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.ok ? "Ready" : "Check").font(.caption.weight(.bold)).foregroundStyle(item.ok ? .green : .orange).frame(width: 52, alignment: .leading)
+                    Text(item.title).font(.caption.weight(.semibold))
+                    Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            if !engine.networkWarning.isEmpty {
+                Text(engine.networkWarning).font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal, 12)
     }
 
     private var outputBar: some View {

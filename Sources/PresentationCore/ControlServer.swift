@@ -27,6 +27,19 @@ public protocol ShowControl: AnyObject {
     func apiFireCue(_ id: String) throws
     func apiPlugins() -> [[String: Any]]
     func apiShutdown()
+    func apiGoToItem(_ index: Int)
+    func apiShowScripture(_ reference: String) throws
+    func apiPickLook(_ name: String) throws
+    func apiSetSundayLock(_ enabled: Bool)
+    func apiChecklist() -> [[String: Any]]
+}
+
+extension ShowControl {
+    func apiGoToItem(_ index: Int) {}
+    func apiShowScripture(_ reference: String) throws {}
+    func apiPickLook(_ name: String) throws {}
+    func apiSetSundayLock(_ enabled: Bool) {}
+    func apiChecklist() -> [[String: Any]] { [] }
 }
 
 public struct ControlResponse {
@@ -126,6 +139,25 @@ public final class ControlRouter {
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "cues" && segments[3] == "fire" {
                 try control.apiFireCue(segments[2])
                 return .ok(control.apiLive())
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "items" && segments[3] == "go" {
+                control.apiGoToItem(intValue(segments[2]) ?? 0)
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "scripture"] {
+                try control.apiShowScripture(json["reference"] as? String ?? "")
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "look"] {
+                try control.apiPickLook(json["name"] as? String ?? "")
+                return .ok(control.apiOutputs())
+            }
+            if method == "POST" && segments == ["v1", "sunday-lock"] {
+                control.apiSetSundayLock(json["enabled"] as? Bool ?? true)
+                return .ok(["enabled": json["enabled"] as? Bool ?? true])
+            }
+            if method == "GET" && segments == ["v1", "checklist"] {
+                return .ok(["checks": control.apiChecklist()])
             }
             if method == "GET" && segments == ["v1", "plugins"] { return .ok(["plugins": control.apiPlugins()]) }
             if method == "POST" && segments == ["v1", "shutdown"] {

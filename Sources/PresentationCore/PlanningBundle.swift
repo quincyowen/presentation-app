@@ -1,0 +1,156 @@
+import Foundation
+
+/// Reads a Planning App bundle (schema 0.2) without requiring every field.
+/// Unknown fields are ignored. Songs and plans are stored as one file each.
+public enum PlanningBundle {
+    public struct Loaded: Equatable {
+        public var organizationName: String
+        public var plan: ServicePlan
+        public var songCount: Int
+    }
+
+    public static func load(data: Data, linesPerSlide: Int, library: LibraryLayout?) throws -> Loaded {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw PlanningError.notAnObject
+        }
+        let organization = (root["organization"] as? [String: Any])?["name"] as? String ?? "Congregation"
+        let songs = root["songs"] as? [[String: Any]] ?? []
+        let plans = (root["plans"] as? [[String: Any]] ?? []).filter { ($0["deleted_at"] as? String) == nil }
+        guard let planObject = plans.first else { throw PlanningError.noPlan }
+        let songIndex = Dictionary(uniqueKeysWithValues: songs.compactMap { song -> (String, [String: Any])? in
+            guard let id = song["id"] as? String else { return nil }
+            return (id, song)
+        })
+        if let library {
+            try library.prepare()
+            for song in songs {
+                guard let id = song["id"] as? String else { continue }
+                if song["deleted_at"] as? String != nil {
+                    let url = library.songsDirectory.appendingPathComponent("\(id).json")
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
+                try AtomicFile.write(jsonData(song), to: library.songsDirectory.appendingPathComponent("\(id).json"))
+            }
+            if let id = planObject["id"] as? String {
+                try AtomicFile.write(jsonData(planObject), to: library.plansDirectory.appendingPathComponent("\(id).json"))
+            }
+        }
+        let slides = slides(for: planObject, songs: songIndex, linesPerSlide: linesPerSlide)
+        let plan = ServicePlan(
+            id: planObject["id"] as? String ?? "",
+            organizationName: organization,
+            title: planObject["title"] as? String ?? "Service",
+            slides: slides
+        )
+        return Loaded(organizationName: organization, plan: plan, songCount: songs.count)
+    }
+
+    public static func loadCached(library: LibraryLayout, linesPerSlide: Int) throws -> Loaded? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: library.plansDirectory, includingPropertiesForKeys: nil)) ?? []
+        guard let planURL = files.first(where: { $0.pathExtension == "json" }) else { return nil }
+        let planObject = try JSONSerialization.jsonObject(with: Data(contentsOf: planURL)) as? [String: Any] ?? [:]
+        var songs: [String: [String: Any]] = [:]
+        let songFiles = (try? FileManager.default.contentsOfDirectory(at: library.songsDirectory, includingPropertiesForKeys: nil)) ?? []
+        for url in songFiles where url.pathExtension == "json" {
+            if let object = try? JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], let id = object["id"] as? String {
+                songs[id] = object
+            }
+        }
+        let workspace = (try? JSONDecoder().decode(WorkspaceRecord.self, from: Data(contentsOf: library.workspaceFile)))
+        let slides = slides(for: planObject, songs: songs, linesPerSlide: linesPerSlide)
+        return Loaded(
+            organizationName: workspace?.name ?? "Congregation",
+            plan: ServicePlan(id: planObject["id"] as? String ?? "", organizationName: workspace?.name ?? "Congregation", title: planObject["title"] as? String ?? "Service", slides: slides),
+            songCount: songs.count
+        )
+    }
+
+    static func slides(for plan: [String: Any], songs: [String: [String: Any]], linesPerSlide: Int) -> [PlanSlide] {
+        let items = ((plan["items"] as? [[String: Any]]) ?? []).filter { ($0["deleted_at"] as? String) == nil }
+            .sorted { ($0["position"] as? Int ?? 0) < ($1["position"] as? Int ?? 0) }
+        var slides: [PlanSlide] = []
+        for (offset, item) in items.enumerated() {
+            let type = ItemType(rawValue: item["type"] as? String ?? "other") ?? .other
+            if item["presentation_hint"] as? String == "no_lyrics" { continue }
+            let title = item["title"] as? String ?? "Item"
+            let itemID = UUID(uuidString: item["id"] as? String ?? "") ?? UUID()
+            if type == .header { continue }
+            if type == .song, let songID = item["song_id"] as? String, let song = songs[songID] {
+                slides.append(contentsOf: songSlides(song: song, item: item, itemID: itemID, itemIndex: offset, title: title, linesPerSlide: linesPerSlide))
+            } else if type == .scripture || (type == .sermon && item["scripture_reference"] != nil) {
+                let reference = item["scripture_reference"] as? String
+                let text = item["scripture_text"] as? String ?? ""
+                let lines = text.split(whereSeparator: \.isNewline).map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                let groups = lines.isEmpty ? [[reference ?? title]] : ChartParser.reflow(lines, perSlide: linesPerSlide)
+                for group in groups {
+                    slides.append(PlanSlide(id: UUID(), itemID: itemID, itemTitle: title, itemType: .scripture, sectionLabel: "Scripture", lines: group, reference: reference, itemIndex: offset))
+                }
+            } else if type == .announcement {
+                slides.append(PlanSlide(id: UUID(), itemID: itemID, itemTitle: title, itemType: .announcement, sectionLabel: "Announcement", lines: [title], reference: nil, itemIndex: offset))
+            }
+        }
+        return slides
+    }
+
+    private static func songSlides(song: [String: Any], item: [String: Any], itemID: UUID, itemIndex: Int, title: String, linesPerSlide: Int) -> [PlanSlide] {
+        let arrangements = song["arrangements"] as? [[String: Any]] ?? []
+        let arrangementID = item["arrangement_id"] as? String
+        let arrangement = arrangements.first { $0["id"] as? String == arrangementID } ?? arrangements.first
+        let chart = arrangement?["chart_text"] as? String ?? ""
+        let sections = arrangement?["sections"] as? [[String: Any]] ?? []
+        let parsed = ChartParser.sections(from: chart)
+        let byID = sectionBodies(parsed: parsed, declared: sections)
+        let override = item["sequence_override"] as? [[String: Any]]
+        let sequence = (override?.isEmpty == false ? override : arrangement?["sequence"] as? [[String: Any]]) ?? []
+        let ordered: [(String, [String])]
+        if sequence.isEmpty {
+            ordered = parsed.map { ($0.label, $0.lines) }
+        } else {
+            ordered = sequence.compactMap { entry in
+                guard let id = entry["section_id"] as? String, let body = byID[id] else { return nil }
+                return body
+            }
+        }
+        let source = ordered.isEmpty ? parsed.map { ($0.label, $0.lines) } : ordered
+        var slides: [PlanSlide] = []
+        for section in source {
+            for group in ChartParser.reflow(section.1, perSlide: linesPerSlide) {
+                slides.append(PlanSlide(id: UUID(), itemID: itemID, itemTitle: title, itemType: .song, sectionLabel: section.0, lines: group, reference: nil, itemIndex: itemIndex))
+            }
+        }
+        return slides
+    }
+
+    /// Match chart headers to declared sections. Arrangement chart text wins over section excerpts.
+    static func sectionBodies(parsed: [(label: String, lines: [String])], declared: [[String: Any]]) -> [String: (String, [String])] {
+        var result: [String: (String, [String])] = [:]
+        for section in declared {
+            guard let id = section["id"] as? String else { continue }
+            let label = section["label"] as? String ?? section["short"] as? String ?? "Section"
+            let match = parsed.first { header, _ in
+                header.compare(label, options: .caseInsensitive) == .orderedSame
+                    || ChartParser.normalizeHeader(header).compare(ChartParser.normalizeHeader(label), options: .caseInsensitive) == .orderedSame
+            }
+            if let match {
+                result[id] = (match.label, match.lines)
+            }
+        }
+        return result
+    }
+
+    private static func jsonData(_ object: [String: Any]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+    }
+}
+
+public enum PlanningError: LocalizedError {
+    case notAnObject
+    case noPlan
+    public var errorDescription: String? {
+        switch self {
+        case .notAnObject: return "That file is not a Planning App bundle."
+        case .noPlan: return "The bundle has no service plan."
+        }
+    }
+}
