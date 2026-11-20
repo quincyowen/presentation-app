@@ -1026,6 +1026,9 @@ typedef struct TestJob {
     int width;
     int height;
     uint32_t fourcc;
+    int sample_y;
+    int sample_a;
+    int have_sample;
     char error[256];
 } TestJob;
 
@@ -1073,6 +1076,24 @@ static void *test_thread(void *arg) {
             job->width = video.xres;
             job->height = video.yres;
             job->fourcc = (uint32_t)video.FourCC;
+            if (job->frames == 20 && video.p_data && video.xres > 0 && video.yres > 0) {
+                int stride = video.line_stride_in_bytes > 0 ? video.line_stride_in_bytes : video.xres * 2;
+                int cx = video.xres / 2;
+                int cy = video.yres / 2;
+                int pair = cx / 2;
+                size_t yuv_bytes = (size_t)stride * (size_t)video.yres;
+                size_t offset = (size_t)cy * (size_t)stride + (size_t)pair * 4u;
+                int y_index = (cx & 1) ? 3 : 1;
+                if (offset + 4 <= yuv_bytes) {
+                    job->sample_y = video.p_data[offset + (size_t)y_index];
+                    job->sample_a = 255;
+                    if (video.FourCC == NDIlib_FourCC_video_type_UYVA && offset + 4 + (size_t)video.xres * (size_t)video.yres <= yuv_bytes + (size_t)video.xres * (size_t)video.yres) {
+                        const uint8_t *alpha = video.p_data + yuv_bytes;
+                        job->sample_a = alpha[(size_t)cy * (size_t)video.xres + (size_t)cx];
+                    }
+                    job->have_sample = 1;
+                }
+            }
             uint64_t frame_number = 0;
             uint64_t send_ns = 0;
             if (parse_attr_u64(video.p_metadata, "frame", &frame_number)) {
@@ -1188,7 +1209,7 @@ int pa_ndi_receive_test(const PAReceiveTestRequest *request) {
         fourcc_string(jobs[i].fourcc, fcc);
         double avg_latency = jobs[i].latency_samples ? jobs[i].latency_sum_ms / (double)jobs[i].latency_samples : 0;
         fprintf(out,
-                "    {\"query\": \"%s\", \"name\": \"%s\", \"found\": %s, \"frames\": %lld, \"fps\": %.3f, \"metadata_gaps\": %lld, \"ndi_dropped\": %lld, \"width\": %d, \"height\": %d, \"fourcc\": \"%s\", \"latency_ms_avg\": %.3f, \"latency_ms_max\": %.3f, \"error\": \"%s\"}%s\n",
+                "    {\"query\": \"%s\", \"name\": \"%s\", \"found\": %s, \"frames\": %lld, \"fps\": %.3f, \"metadata_gaps\": %lld, \"ndi_dropped\": %lld, \"width\": %d, \"height\": %d, \"fourcc\": \"%s\", \"sample_y\": %d, \"sample_a\": %d, \"latency_ms_avg\": %.3f, \"latency_ms_max\": %.3f, \"error\": \"%s\"}%s\n",
                 jobs[i].query,
                 jobs[i].name,
                 jobs[i].found ? "true" : "false",
@@ -1199,6 +1220,8 @@ int pa_ndi_receive_test(const PAReceiveTestRequest *request) {
                 jobs[i].width,
                 jobs[i].height,
                 fcc,
+                jobs[i].have_sample ? jobs[i].sample_y : -1,
+                jobs[i].have_sample ? jobs[i].sample_a : -1,
                 avg_latency,
                 jobs[i].latency_max_ms,
                 jobs[i].error,

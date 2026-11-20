@@ -51,6 +51,13 @@ final class OutputWindows {
             windows[id] = nil
         }
         for output in outputs where wanted.contains(output.id) {
+            let online = output.kind != .physicalDisplay || displays.contains { $0.id == output.displayUUID }
+            if !online {
+                windows[output.id]?.orderOut(nil)
+                windows[output.id]?.close()
+                windows[output.id] = nil
+                continue
+            }
             let window = windows[output.id] ?? makeWindow(for: output, displays: displays)
             windows[output.id] = window
             window.contentView?.layer?.contents = surface(output.id)

@@ -26,12 +26,15 @@ final class PowerKeepAlive {
             )
         }
         if activity == nil {
+            // latencyCritical keeps the process out of App Nap while outputs are live.
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleDisplaySleepDisabled, .idleSystemSleepDisabled, .suddenTerminationDisabled, .automaticTerminationDisabled, .latencyCritical],
                 reason: "Live presentation outputs"
             )
         }
     }
+
+    var isHolding: Bool { displayAssertion != 0 && systemAssertion != 0 && activity != nil }
 
     func stop() {
         if displayAssertion != 0 {

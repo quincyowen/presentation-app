@@ -164,9 +164,15 @@ struct OperatorView: View {
             }
             HStack {
                 Button("Show announcement") { engine.announcement = "Welcome"; engine.cleared.remove(.announcements); engine.objectWillChange.send() }
-                Button("Show overlay") { engine.overlay = engine.plan.organizationName; engine.cleared.remove(.overlay) }
+                Button("Logo") { engine.showProp("logo") }
+                Button("Sermon title") { engine.showProp("sermon") }
+                Button("Sermon 20:00") { engine.startTimer(name: "Sermon", mode: "countdown", seconds: 20 * 60, until: nil) }
+                Button("Clear timer") { engine.clearTimer(name: "") }
                 TextField("Message", text: $messageDraft).frame(width: 220)
-                Button("Show message") { engine.message = messageDraft; engine.cleared.remove(.messages) }
+                Button("Show message") {
+                    engine.showFilledMessage(template: messageDraft, fields: [:])
+                }
+                Button("Stage note") { engine.stageMessage = messageDraft; engine.refreshStage() }
                 Button("Mask edges") { engine.maskEnabled = true; engine.cleared.remove(.mask) }
                 Button("Audio cue") { engine.playCue() }
                 Button("Audio bed") { engine.playBed() }
@@ -184,13 +190,22 @@ struct OperatorView: View {
             }
             HStack {
                 Text("Live input")
-                Picker("Input", selection: Binding(get: { engine.input.name }, set: { name in
+                Picker("Input", selection: Binding(get: {
+                    engine.input.kind == .avFoundation ? "cam:\(engine.input.deviceID)" : engine.input.name
+                }, set: { name in
                     if name.isEmpty { engine.selectInput(kind: .none, name: "", url: "", deviceID: "") }
-                    else if let source = engine.sources.first(where: { cString($0.name) == name }) {
+                    else if name.hasPrefix("cam:") {
+                        let id = String(name.dropFirst(4))
+                        let label = CameraFeed.devices().first { $0.id == id }?.name ?? "Camera"
+                        engine.selectInput(kind: .avFoundation, name: label, url: "", deviceID: id)
+                    } else if let source = engine.sources.first(where: { cString($0.name) == name }) {
                         engine.selectInput(kind: .ndi, name: name, url: cString(source.url), deviceID: "")
                     }
                 })) {
                     Text("None").tag("")
+                    ForEach(CameraFeed.devices(), id: \.id) { camera in
+                        Text("Camera: \(camera.name)").tag("cam:\(camera.id)")
+                    }
                     ForEach(engine.sources, id: \.nameHash) { source in
                         Text(cString(source.name)).tag(cString(source.name))
                     }

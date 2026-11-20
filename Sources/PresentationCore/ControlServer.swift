@@ -42,6 +42,17 @@ public protocol ShowControl: AnyObject {
     func apiSyncPlanningApp(_ url: String)
     func apiAcceptPending()
     func apiExportPDF(_ path: String) throws
+    func apiCameras() -> [[String: Any]]
+    func apiDisplays() -> [[String: Any]]
+    func apiSimulateDisplays(offline: [String])
+    func apiSetAlphaMode(output: UUID, mode: String)
+    func apiNoteScreenLock(_ locked: Bool)
+    func apiStartTimer(_ body: [String: Any])
+    func apiClearTimer(_ name: String)
+    func apiShowFilledMessage(template: String, fields: [String: String])
+    func apiShowProp(_ name: String)
+    func apiSetStageMessage(_ text: String)
+    func apiSetAutoAdvance(_ seconds: Double)
 }
 
 extension ShowControl {
@@ -60,6 +71,17 @@ extension ShowControl {
     func apiSyncPlanningApp(_ url: String) {}
     func apiAcceptPending() {}
     func apiExportPDF(_ path: String) throws {}
+    func apiCameras() -> [[String: Any]] { [] }
+    func apiDisplays() -> [[String: Any]] { [] }
+    func apiSimulateDisplays(offline: [String]) {}
+    func apiSetAlphaMode(output: UUID, mode: String) {}
+    func apiNoteScreenLock(_ locked: Bool) {}
+    func apiStartTimer(_ body: [String: Any]) {}
+    func apiClearTimer(_ name: String) {}
+    func apiShowFilledMessage(template: String, fields: [String: String]) {}
+    func apiShowProp(_ name: String) {}
+    func apiSetStageMessage(_ text: String) {}
+    func apiSetAutoAdvance(_ seconds: Double) {}
 }
 
 public struct ControlResponse {
@@ -136,6 +158,48 @@ public final class ControlRouter {
             }
             if method == "GET" && segments == ["v1", "presets"] { return .ok(["presets": control.apiPresets()]) }
             if method == "GET" && segments == ["v1", "inputs", "sources"] { return .ok(["sources": control.apiSources()]) }
+            if method == "GET" && segments == ["v1", "inputs", "cameras"] { return .ok(["cameras": control.apiCameras()]) }
+            if method == "GET" && segments == ["v1", "displays"] { return .ok(["displays": control.apiDisplays()]) }
+            if method == "POST" && segments == ["v1", "displays", "simulate"] {
+                let offline = json["offline"] as? [String] ?? []
+                control.apiSimulateDisplays(offline: offline)
+                return .ok(["displays": control.apiDisplays()])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "outputs" && segments[3] == "alpha" {
+                guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
+                control.apiSetAlphaMode(output: uuid, mode: json["mode"] as? String ?? "straight")
+                return .ok(control.apiOutputs())
+            }
+            if method == "POST" && segments == ["v1", "session", "lock"] {
+                control.apiNoteScreenLock(json["locked"] as? Bool ?? true)
+                return .ok(control.apiStatus())
+            }
+            if method == "GET" && segments == ["v1", "timers"] { return .ok(["timers": control.apiStatus()["timers"] ?? []]) }
+            if method == "POST" && segments == ["v1", "timers"] {
+                control.apiStartTimer(json)
+                return .ok(["timers": control.apiStatus()["timers"] ?? []])
+            }
+            if method == "DELETE" && segments.count == 3 && segments[0] == "v1" && segments[1] == "timers" {
+                control.apiClearTimer(segments[2].removingPercentEncoding ?? segments[2])
+                return .ok(["timers": control.apiStatus()["timers"] ?? []])
+            }
+            if method == "POST" && segments == ["v1", "messages"] {
+                let fields = json["fields"] as? [String: String] ?? [:]
+                control.apiShowFilledMessage(template: json["template"] as? String ?? json["text"] as? String ?? "", fields: fields)
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "props"] {
+                control.apiShowProp(json["name"] as? String ?? "")
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "stage", "message"] {
+                control.apiSetStageMessage(json["text"] as? String ?? "")
+                return .ok(["text": json["text"] as? String ?? ""])
+            }
+            if method == "POST" && segments == ["v1", "auto-advance"] {
+                control.apiSetAutoAdvance(doubleValue(json["seconds"]) ?? 0)
+                return .ok(["seconds": doubleValue(json["seconds"]) ?? 0])
+            }
             if method == "POST" && segments == ["v1", "inputs", "live"] {
                 try control.apiSetLiveInput(json)
                 return .ok(control.apiLive())

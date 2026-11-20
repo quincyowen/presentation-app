@@ -29,6 +29,9 @@ final class Compositor {
     private var windowStarted = CACurrentMediaTime()
     private var inputLatencyMax: Double = 0
     private var zeroCopyLive = false
+    private var camera: CameraFeed?
+    private var cameraBuffer: MTLBuffer?
+    private var cameraFrames: UInt64 = 0
     private var frameCounter: UInt64 = 0
     private var running = false
     private var thread: Thread?
@@ -59,6 +62,11 @@ final class Compositor {
         liveTexture = try Self.texture(device: device, size: canonical).texture
         blank = try Self.texture(device: device, size: canonical).texture
         mach_timebase_info(&timebase)
+    }
+
+    func attachCamera(_ camera: CameraFeed?) {
+        self.camera = camera
+        if camera == nil { cameraBuffer = nil }
     }
 
     func setSnapshot(_ snapshot: RenderSnapshot) {
@@ -120,7 +128,28 @@ final class Compositor {
 
         var liveSlot = -1
         var liveBridge: OpaquePointer?
-        if let receiver = frame.receiver, !frame.liveCleared {
+        var usedCamera = false
+        if let camera, !frame.liveCleared, let shot = camera.copyLatest() {
+            if cameraBuffer == nil || cameraBuffer?.length != shot.data.count {
+                cameraBuffer = device.makeBuffer(length: shot.data.count, options: .storageModeShared)
+            }
+            if let buffer = cameraBuffer {
+                shot.data.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    buffer.contents().copyMemory(from: base, byteCount: shot.data.count)
+                }
+                usedCamera = true
+                cameraFrames = camera.frames
+                zeroCopyLive = false
+                var uniforms = liveUniforms(fourcc: 0x41524742, stride: UInt32(shot.stride), width: UInt32(shot.width), height: UInt32(shot.height))
+                encoder.setComputePipelineState(upload)
+                encoder.setBuffer(buffer, offset: 0, index: 0)
+                encoder.setTexture(liveTexture, index: 0)
+                encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+                dispatch(encoder, state: upload, width: Int(canonical.width), height: Int(canonical.height))
+            }
+        }
+        if !usedCamera, let receiver = frame.receiver, !frame.liveCleared {
             var number: UInt64 = 0
             var sendNS: Int64 = 0
             var recvNS: Int64 = 0
@@ -255,7 +284,11 @@ final class Compositor {
             merged[id] = value
         }
         statsSnapshot.outputs = merged
-        if let receiver = snapshotReceiver() {
+        if camera != nil {
+            statsSnapshot.inputFrames = cameraFrames
+            statsSnapshot.inputDrops = 0
+            statsSnapshot.inputConnected = cameraFrames > 0
+        } else if let receiver = snapshotReceiver() {
             statsSnapshot.inputFrames = pa_recv_bridge_frames_received(receiver)
             statsSnapshot.inputDrops = pa_recv_bridge_frames_dropped(receiver)
             statsSnapshot.inputConnected = pa_recv_bridge_connected(receiver) != 0

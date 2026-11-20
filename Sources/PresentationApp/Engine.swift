@@ -72,11 +72,19 @@ final class Engine: ObservableObject, ShowControl {
         cleared.remove(.audio)
     }
     private let power = PowerKeepAlive()
+    let camera = CameraFeed()
+    let stage = StageMonitor()
+    var simulatedOfflineDisplays: Set<String> = []
+    var screenLocked = false
+    var stageMessage = ""
+    var serviceTimers: [ServiceTimer] = []
+    var autoAdvanceSeconds = 0.0
+    var autoAdvanceElapsed = 0.0
     private let audio = AudioLayerPlayer()
     private let windows = OutputWindows()
     private let server: ControlServer
     private let router = ControlRouter()
-    private let log: FrameLog
+    let log: FrameLog
     private var senders: [UUID: SenderSlot] = [:]
     private var receiver: ReceiverSlot?
     private var finder: OpaquePointer?
@@ -117,6 +125,8 @@ final class Engine: ObservableObject, ShowControl {
         }
         CGDisplayRegisterReconfigurationCallback(displayCallback, Unmanaged.passUnretained(self).toOpaque())
         scheduleTimers()
+        installSessionObservers()
+        stage.followDisplays()
         bootstrapOperator()
         publishSnapshot()
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -129,6 +139,8 @@ final class Engine: ObservableObject, ShowControl {
         guard !shuttingDown else { return }
         shuttingDown = true
         timers.forEach { $0.invalidate() }
+        camera.stop()
+        stage.close()
         windows.closeAll()
         compositor.stop()
         server.stop()
@@ -280,15 +292,37 @@ final class Engine: ObservableObject, ShowControl {
     func selectInput(kind: InputKind, name: String, url: String, deviceID: String) {
         autoLoopback = false
         input = LiveInputSelection(kind: kind, name: name, url: url, deviceID: deviceID)
+        if kind != .avFoundation {
+            camera.stop()
+            compositor.attachCamera(nil)
+        }
         if kind == .ndi {
             pa_recv_bridge_set_source(receiver?.bridge, name, url)
+            cleared.remove(.liveInput)
+        } else if kind == .avFoundation {
+            pa_recv_bridge_set_source(receiver?.bridge, "", "")
+            statusLine = "Opening \(name.isEmpty ? "the camera" : name)."
+            let wanted = deviceID
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                do {
+                    try self?.camera.start(deviceID: wanted)
+                    DispatchQueue.main.async {
+                        guard let self, self.input.kind == .avFoundation else { return }
+                        self.compositor.attachCamera(self.camera)
+                        self.cleared.remove(.liveInput)
+                        self.statusLine = "Camera is live on the input layer."
+                        self.publishSnapshot()
+                    }
+                } catch {
+                    DispatchQueue.main.async { self?.statusLine = error.localizedDescription }
+                }
+            }
         } else if kind == .none {
             pa_recv_bridge_set_source(receiver?.bridge, "", "")
             cleared.insert(.liveInput)
         } else {
             cleared.remove(.liveInput)
         }
-        if kind == .ndi { cleared.remove(.liveInput) }
         publishSnapshot()
     }
 
@@ -298,8 +332,18 @@ final class Engine: ObservableObject, ShowControl {
     }
 
     func displaysChanged() {
-        displays = DisplayCatalog.current()
-        log.write("displays changed: \(displays.map(\.name).joined(separator: ", "))")
+        let online = DisplayCatalog.current().filter { !simulatedOfflineDisplays.contains($0.id) }
+        let missing = outputs.filter { output in
+            guard output.kind == .physicalDisplay, let uuid = output.displayUUID, !uuid.isEmpty else { return false }
+            return !online.contains { $0.id == uuid }
+        }
+        displays = online
+        if !missing.isEmpty {
+            log.write("display unplugged: \(missing.map(\.name).joined(separator: ", ")). The output is kept and will come back with the display.")
+            statusLine = "A display was unplugged. Its output is waiting for it."
+        }
+        stage.followDisplays()
+        windows.sync(outputs: outputs, displays: displays, surface: { self.compositor.previewSurface(id: $0) })
         publishSnapshot()
     }
 
@@ -340,6 +384,9 @@ final class Engine: ObservableObject, ShowControl {
         noteNetworkPermission()
         if frameToken % 4 == 0 { refreshChecklist() }
         windows.sync(outputs: outputs, displays: displays, surface: { self.compositor.previewSurface(id: $0) })
+        stage.followDisplays()
+        refreshStage()
+        tickAutoAdvance()
         if frameToken % 20 == 0 {
             let pieces = outputs.map { output -> String in
                 let timing = snapshot.outputs[output.id]
@@ -515,7 +562,7 @@ final class Engine: ObservableObject, ShowControl {
         )
     }
 
-    private func saveConfig() {
+    func saveConfig() {
         let saved = SavedRuntime(outputs: outputs, presets: presets.filter { !$0.builtIn }, input: input)
         let url = home.appendingPathComponent("config/runtime.json")
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -583,6 +630,10 @@ final class Engine: ObservableObject, ShowControl {
                     "zeroCopy": self.stats.inputZeroCopy,
                 ],
                 "audioPlaying": self.audioPlaying,
+                "sleepHeld": self.power.isHolding,
+                "screenLocked": self.screenLocked,
+                "stageMessage": self.stageMessage,
+                "timers": self.timerJSON(),
                 "outputs": outputStats,
             ]
         }
@@ -728,6 +779,7 @@ final class Engine: ObservableObject, ShowControl {
             "layers": output.layers.map(\.rawValue),
             "enabled": output.enabled,
             "displayUUID": output.displayUUID ?? "",
+            "displayAttached": self.displayAttached(output),
         ]
     }
 }
