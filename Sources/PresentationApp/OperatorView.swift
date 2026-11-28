@@ -8,6 +8,7 @@ struct OperatorView: View {
     @State private var showAdd = false
     @State private var messageDraft = ""
     @State private var scriptureDraft = "jn 3 16-18"
+    @State private var remoteNDI = ""
     @State private var mode = "Run"
 
     var body: some View {
@@ -226,6 +227,20 @@ struct OperatorView: View {
                     }
                 }
                 .frame(maxWidth: 420)
+                TextField("192.168.1.25:5961", text: $remoteNDI).frame(maxWidth: 180)
+                Button("Use address") {
+                    let address = remoteNDI.trimmingCharacters(in: .whitespaces)
+                    guard !address.isEmpty else { return }
+                    engine.selectInput(kind: .ndi, name: address, url: address, deviceID: "")
+                }
+                Picker("Bandwidth", selection: Binding(get: {
+                    engine.inputBandwidth == 0 ? "lowest" : "highest"
+                }, set: { engine.setInputBandwidth($0 == "lowest" ? 0 : 100) })) {
+                    Text("Full").tag("highest")
+                    Text("Low").tag("lowest")
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 140)
                 Text(engine.stats.inputConnected ? "Receiving" : "Waiting").font(.caption)
                 Text(String(format: "latency %.1f ms", engine.stats.inputLatencyMilliseconds)).font(.caption)
             }

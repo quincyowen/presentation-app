@@ -169,6 +169,7 @@ final class Compositor {
         var liveBridge: OpaquePointer?
         var usedCamera = false
         var inputFrame: UInt64 = 0
+        var inputRecvNS: Int64 = 0
         if let camera, !frame.liveCleared, let shot = camera.copyLatest() {
             if cameraBuffer == nil || cameraBuffer?.length != shot.data.count {
                 cameraBuffer = device.makeBuffer(length: shot.data.count, options: .storageModeShared)
@@ -202,6 +203,7 @@ final class Compositor {
                 liveSlot = Int(slot)
                 liveBridge = receiver
                 inputFrame = number
+                inputRecvNS = recvNS
                 let capacity = Int(pa_recv_bridge_frame_bytes(receiver))
                 if let buffer = device.makeBuffer(bytesNoCopy: pointer, length: capacity, options: .storageModeShared, deallocator: nil) {
                     zeroCopyLive = true
@@ -293,7 +295,7 @@ final class Compositor {
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             for (sender, slot, number) in publishes {
                 let sendNS = self?.nowNanoseconds() ?? 0
-                let xml = String(format: "<presentationapp frame=\"%llu\" input_frame=\"%llu\" send_ns=\"%lld\"/>", number, inputFrame, sendNS)
+                let xml = String(format: "<presentationapp frame=\"%llu\" input_frame=\"%llu\" input_recv_ns=\"%lld\" send_ns=\"%lld\"/>", number, inputFrame, inputRecvNS, sendNS)
                 xml.withCString { pa_sender_bridge_publish(sender, slot, number, sendNS, $0) }
             }
             self?.setGPUBusy(false)

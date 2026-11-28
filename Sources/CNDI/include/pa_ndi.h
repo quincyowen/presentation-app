@@ -66,6 +66,9 @@ PARecvBridge *pa_recv_bridge_open(const char *shm_name, uint32_t frame_capacity)
 void pa_recv_bridge_close(PARecvBridge *bridge);
 const char *pa_recv_bridge_shm_name(const PARecvBridge *bridge);
 void pa_recv_bridge_set_source(PARecvBridge *bridge, const char *name, const char *url);
+/* 100 is the full stream. 0 is the low-bandwidth proxy. */
+void pa_recv_bridge_set_bandwidth(PARecvBridge *bridge, int32_t bandwidth);
+void pa_recv_bridge_format(const PARecvBridge *bridge, uint32_t *width, uint32_t *height, uint32_t *fourcc);
 void pa_recv_bridge_owner_pulse(PARecvBridge *bridge);
 void pa_recv_bridge_request_shutdown(PARecvBridge *bridge);
 int pa_recv_bridge_acquire_latest(PARecvBridge *bridge, uint64_t *frame, int64_t *send_ns, int64_t *recv_ns, uint32_t *fourcc, uint32_t *width, uint32_t *height, uint32_t *stride);

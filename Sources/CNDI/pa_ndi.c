@@ -324,6 +324,8 @@ typedef struct RecvHeader {
     char source_name[256];
     char source_url[512];
     char last_error[256];
+    /* 100 = full bandwidth, 0 = lowest. Set before the receiver is created. */
+    _Atomic int32_t bandwidth;
 } RecvHeader;
 
 struct PASenderBridge {
@@ -697,6 +699,7 @@ PARecvBridge *pa_recv_bridge_open(const char *shm_name, uint32_t frame_capacity)
     header->slot_capacity = capacity;
     header->frame_bytes = frame_capacity;
     atomic_store(&header->latest_slot, UINT32_MAX);
+    atomic_store(&header->bandwidth, 100);
     atomic_store(&header->owner_heartbeat_ns, (uint64_t)now_ns());
     for (int i = 0; i < PA_SLOT_COUNT; i++) {
         atomic_store(&header->slot_state[i], PA_SLOT_FREE);
@@ -734,6 +737,19 @@ void pa_recv_bridge_set_source(PARecvBridge *bridge, const char *name, const cha
     snprintf(bridge->header->source_name, sizeof(bridge->header->source_name), "%s", name ? name : "");
     snprintf(bridge->header->source_url, sizeof(bridge->header->source_url), "%s", url ? url : "");
     atomic_fetch_add(&bridge->header->source_generation, 1);
+}
+
+void pa_recv_bridge_set_bandwidth(PARecvBridge *bridge, int32_t bandwidth) {
+    if (!bridge) return;
+    atomic_store(&bridge->header->bandwidth, bandwidth == 0 ? 0 : 100);
+    atomic_fetch_add(&bridge->header->source_generation, 1);
+}
+
+void pa_recv_bridge_format(const PARecvBridge *bridge, uint32_t *width, uint32_t *height, uint32_t *fourcc) {
+    if (!bridge) return;
+    if (width) *width = bridge->header->width;
+    if (height) *height = bridge->header->height;
+    if (fourcc) *fourcc = bridge->header->fourcc;
 }
 
 void pa_recv_bridge_owner_pulse(PARecvBridge *bridge) {
@@ -897,6 +913,7 @@ int pa_ndi_receiver_run(const char *shm_name) {
 
     NDIlib_recv_instance_t recv = NULL;
     uint32_t applied_generation = UINT32_MAX;
+    int32_t applied_bandwidth = -1;
     char applied_name[256];
     applied_name[0] = 0;
 
@@ -907,8 +924,10 @@ int pa_ndi_receiver_run(const char *shm_name) {
             break;
         }
         uint32_t generation = atomic_load(&header->source_generation);
+        int32_t want_bandwidth = atomic_load(&header->bandwidth);
+        if (want_bandwidth != 0) want_bandwidth = 100;
         /* Generation is published after the name is written. Comparing the string here races that write. */
-        if (!recv || generation != applied_generation) {
+        if (!recv || generation != applied_generation || want_bandwidth != applied_bandwidth) {
             if (recv) {
                 g_ndi.recv_destroy(recv);
                 recv = NULL;
@@ -922,7 +941,7 @@ int pa_ndi_receiver_run(const char *shm_name) {
             create.source_to_connect_to.p_ndi_name = header->source_name;
             create.source_to_connect_to.p_url_address = header->source_url[0] ? header->source_url : NULL;
             create.color_format = NDIlib_recv_color_format_fastest;
-            create.bandwidth = NDIlib_recv_bandwidth_highest;
+            create.bandwidth = want_bandwidth == 0 ? NDIlib_recv_bandwidth_lowest : NDIlib_recv_bandwidth_highest;
             create.allow_video_fields = false;
             create.p_ndi_recv_name = "PresentationApp";
             recv = g_ndi.recv_create(&create);
@@ -935,6 +954,7 @@ int pa_ndi_receiver_run(const char *shm_name) {
                 g_ndi.recv_set_delay(recv, 0);
             }
             applied_generation = generation;
+            applied_bandwidth = want_bandwidth;
             snprintf(applied_name, sizeof(applied_name), "%s", header->source_name);
             fprintf(stderr, "ndi-receiver: connecting to %s\n", applied_name);
         }

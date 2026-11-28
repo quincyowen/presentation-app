@@ -360,6 +360,15 @@ final class Engine: ObservableObject, ShowControl {
         publishSnapshot()
     }
 
+    /// 100 is the full NDI stream. 0 is the low-bandwidth proxy.
+    private(set) var inputBandwidth: Int32 = 100
+
+    func setInputBandwidth(_ bandwidth: Int32) {
+        inputBandwidth = bandwidth == 0 ? 0 : 100
+        pa_recv_bridge_set_bandwidth(receiver?.bridge, inputBandwidth)
+        statusLine = inputBandwidth == 0 ? "Live input is the low-bandwidth proxy." : "Live input is full bandwidth."
+    }
+
     func selectInput(kind: InputKind, name: String, url: String, deviceID: String) {
         autoLoopback = false
         input = LiveInputSelection(kind: kind, name: name, url: url, deviceID: deviceID)
@@ -369,6 +378,7 @@ final class Engine: ObservableObject, ShowControl {
         }
         if kind == .ndi {
             pa_recv_bridge_set_source(receiver?.bridge, name, url)
+            pa_recv_bridge_set_bandwidth(receiver?.bridge, inputBandwidth)
             cleared.remove(.liveInput)
         } else if kind == .avFoundation {
             pa_recv_bridge_set_source(receiver?.bridge, "", "")
@@ -608,7 +618,7 @@ final class Engine: ObservableObject, ShowControl {
         guard let executable = HelperLocator.url(named: "ndi-receiver") else {
             throw PluginError.unavailable("ndi-receiver helper was not built next to the app")
         }
-        let capacity = UInt32(1920 * 1080 * 4)
+        let capacity = UInt32(3840 * 2160 * 4)
         let bridge = pa_recv_bridge_open("/pa-r-liveinput", capacity)
         guard let bridge else { throw PluginError.unavailable(String(cString: pa_ndi_last_error())) }
         let process = IsolatedNDIProcess(label: "live-input", executable: executable, arguments: [String(cString: pa_recv_bridge_shm_name(bridge))])
@@ -683,6 +693,18 @@ final class Engine: ObservableObject, ShowControl {
         return try DispatchQueue.main.sync(execute: work)
     }
 
+    private func inputFormat() -> (width: UInt32, height: UInt32, fourcc: String) {
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        var code: UInt32 = 0
+        if let bridge = receiver?.bridge {
+            pa_recv_bridge_format(bridge, &width, &height, &code)
+        }
+        let bytes = [UInt8(code & 255), UInt8((code >> 8) & 255), UInt8((code >> 16) & 255), UInt8((code >> 24) & 255)]
+        let text = String(bytes: bytes.filter { $0 >= 32 && $0 < 127 }, encoding: .ascii) ?? ""
+        return (width, height, text)
+    }
+
     func apiStatus() -> [String: Any] {
         onMain {
             var outputStats: [[String: Any]] = []
@@ -717,6 +739,11 @@ final class Engine: ObservableObject, ShowControl {
                 "input": [
                     "kind": self.input.kind.rawValue,
                     "name": self.input.name,
+                    "url": self.input.url,
+                    "bandwidth": self.inputBandwidth == 0 ? "lowest" : "highest",
+                    "width": self.inputFormat().width,
+                    "height": self.inputFormat().height,
+                    "fourcc": self.inputFormat().fourcc,
                     "frames": self.stats.inputFrames,
                     "dropped": self.stats.inputDrops,
                     "latencyMilliseconds": self.stats.inputLatencyMilliseconds,
@@ -799,8 +826,20 @@ final class Engine: ObservableObject, ShowControl {
     }
     func apiSetLiveInput(_ body: [String: Any]) throws {
         onMain {
+            if let bandwidth = body["bandwidth"] as? String {
+                self.setInputBandwidth(bandwidth == "lowest" ? 0 : 100)
+            }
             let kind = InputKind(rawValue: body["kind"] as? String ?? "ndi") ?? .ndi
-            self.selectInput(kind: kind, name: body["name"] as? String ?? "", url: body["url"] as? String ?? "", deviceID: body["deviceID"] as? String ?? "")
+            let name = body["name"] as? String ?? ""
+            var url = body["url"] as? String ?? ""
+            if url.isEmpty, let address = body["address"] as? String, !address.isEmpty {
+                url = address
+            }
+            if kind == .ndi, name.isEmpty, !url.isEmpty {
+                self.selectInput(kind: .ndi, name: url, url: url, deviceID: "")
+            } else if body["name"] != nil || body["url"] != nil || body["address"] != nil || body["kind"] != nil {
+                self.selectInput(kind: kind, name: name.isEmpty ? url : name, url: url, deviceID: body["deviceID"] as? String ?? "")
+            }
         }
     }
     func apiAudioPlay(fadeIn: Double, bed: Bool) { onMain { self.audio.play(bedLoop: bed, fadeIn: fadeIn); self.audioPlaying = true; self.cleared.remove(.audio) } }
