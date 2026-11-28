@@ -1,4 +1,5 @@
 module CNDI {
     header "pa_ndi.h"
+    header "pa_mix.h"
     export *
 }

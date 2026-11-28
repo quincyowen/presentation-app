@@ -1,3 +1,4 @@
+import CNDI
 import Foundation
 
 /// One shared sample clock for every stem. Tracks cannot drift because they all read this index.
@@ -58,9 +59,8 @@ public struct MultitrackSession: Equatable {
     public var lastJumpError: Int64
     public var currentSectionName: String
     public var queuedSectionName: String
-    /// Interleaved stereo for each output pair from the last render. Index is the pair number.
-    public private(set) var lastPairs: [[Float]] = []
     private var hitSectionBoundary = false
+    private var mixScratch: [Float] = []
 
     public init(sampleRate: Double = 48_000, bpm: Double? = nil, beatsPerBar: Int = 4, length: Int64 = 0) {
         self.sampleRate = sampleRate
@@ -140,138 +140,77 @@ public struct MultitrackSession: Equatable {
     }
 
     /// Pull `frames` from every track at the same index. Returns the mono mix for tests.
-    /// A queued jump or a loop is applied on the exact sample it is due, so the playhead is not left a buffer late.
+    /// The clock, jump, loop, and fade run in the C mixer so the audio callback and these tests share one path.
     @discardableResult
     public mutating func render(frames: Int) -> [Float] {
         guard frames > 0 else { return [] }
-        let pairCount = (tracks.map(\.outputPair).max() ?? 0) + 1
-        let pairLength = frames * 2
-        if lastPairs.count != pairCount || lastPairs.first?.count != pairLength {
-            lastPairs = Array(repeating: [Float](repeating: 0, count: pairLength), count: pairCount)
+        if mixScratch.count != frames {
+            mixScratch = [Float](repeating: 0, count: frames)
+        }
+        var state = PAMixState()
+        pa_mix_state_clear(&state)
+        state.sample = sample
+        state.length = length
+        state.playing = playing ? 1 : 0
+        state.loopOrVamp = (loopSection || vamp) ? 1 : 0
+        state.fadeRemaining = fadeRemaining ?? -1
+        state.fadeTotal = max(1, fadeSeconds * sampleRate)
+        state.jumpError = lastJumpError
+        state.hitBoundary = hitSectionBoundary ? 1 : 0
+        state.landingSample = queuedLandingSample ?? Int64.max
+        if let queuedSectionID, let index = sections.firstIndex(where: { $0.id == queuedSectionID }) {
+            state.landingTarget = Int32(index)
         } else {
-            for index in lastPairs.indices {
-                for sampleIndex in lastPairs[index].indices { lastPairs[index][sampleIndex] = 0 }
-            }
+            state.landingTarget = -1
+            state.landingSample = Int64.max
         }
-        var mix = [Float](repeating: 0, count: frames)
-        var cursor = 0
-        while cursor < frames {
-            guard playing else {
-                markReads(at: sample)
-                break
-            }
-            if queued() != nil, landingDistance() == 0, let target = queued() {
-                performJump(to: target)
-                continue
-            }
-            if hitSectionBoundary, wrapIfNeeded() { continue }
-            if fadeRemaining == 0 {
-                playing = false
-                fadeRemaining = nil
-                markReads(at: sample)
-                break
-            }
-            let room = frames - cursor
-            let limit = Int(upcomingBoundary() ?? Int64(room))
-            let step = min(room, max(0, limit))
-            guard step > 0 else { break }
-            mixRange(&mix, from: cursor, count: step)
-            cursor += step
+        let sectionCount = min(sections.count, Int(PA_MIX_SECTIONS))
+        state.sectionCount = Int32(sectionCount)
+        for index in 0..<sectionCount {
+            pa_mix_state_set_section(&state, Int32(index), sections[index].startSample)
         }
-        currentSectionName = section(at: sample)?.name ?? currentSectionName
-        return mix
-    }
-
-    private func queued() -> Section? {
-        guard let queuedSectionID else { return nil }
-        return sections.first { $0.id == queuedSectionID }
-    }
-
-    /// Samples until the queued jump should fire. Zero means fire now.
-    private func landingDistance() -> Int64? {
-        guard queued() != nil, let due = queuedLandingSample else { return nil }
-        return max(0, due - sample)
-    }
-
-    private func upcomingBoundary() -> Int64? {
-        var best: Int64?
-        func consider(_ value: Int64) {
-            if best == nil || value < best! { best = value }
-        }
-        if let landing = landingDistance() { consider(landing) }
-        if (loopSection || vamp) && queuedSectionID == nil, let current = section(at: sample) {
-            consider(max(0, sectionEnd(current) - sample))
-        }
-        if let fadeRemaining { consider(fadeRemaining) }
-        return best
-    }
-
-    /// Repeat the section we just finished. A queued jump wins, so this stays false while a jump is waiting on this same sample.
-    private mutating func wrapIfNeeded() -> Bool {
-        guard (loopSection || vamp), queuedSectionID == nil else {
-            hitSectionBoundary = false
-            return false
-        }
-        hitSectionBoundary = false
-        if let index = sections.firstIndex(where: { $0.startSample == sample }), index > 0 {
-            sample = sections[index - 1].startSample
-            markReads(at: sample)
-            return true
-        }
-        if sample >= length, length > 0, let current = section(at: max(0, length - 1)) {
-            sample = current.startSample
-            markReads(at: sample)
-            return true
-        }
-        return false
-    }
-
-    private mutating func mixRange(_ mix: inout [Float], from offset: Int, count: Int) {
+        let trackCount = min(tracks.count, Int(PA_MIX_TRACKS))
         let anySolo = tracks.contains { $0.solo }
-        let gain = fadeGain()
-        for trackIndex in tracks.indices {
-            let track = tracks[trackIndex]
-            let audible = !track.muted && (!anySolo || track.solo)
-            let available = track.pcm.count / track.channels
-            let pair = track.outputPair
-            for frame in 0..<count {
-                let index = sample + Int64(frame)
-                var left: Float = 0
-                var right: Float = 0
-                if index >= 0, index < available {
-                    let base = Int(index) * track.channels
-                    left = base < track.pcm.count ? track.pcm[base] : 0
-                    right = track.channels > 1 && base + 1 < track.pcm.count ? track.pcm[base + 1] : left
-                }
-                let value = (left + right) * 0.5 * track.volume * gain
-                if audible {
-                    mix[offset + frame] += value
-                    if pair < lastPairs.count {
-                        let at = (offset + frame) * 2
-                        if at + 1 < lastPairs[pair].count {
-                            lastPairs[pair][at] += left * track.volume * gain
-                            lastPairs[pair][at + 1] += right * track.volume * gain
-                        }
+        mixScratch.withUnsafeMutableBufferPointer { mix in
+            if let base = mix.baseAddress {
+                memset(base, 0, mix.count * MemoryLayout<Float>.size)
+            }
+            withUnsafeTemporaryAllocation(of: PAMixTrack.self, capacity: max(trackCount, 1)) { buffer in
+                func bind(_ index: Int) {
+                    if index == trackCount {
+                        pa_mix_render(&state, buffer.baseAddress, Int32(trackCount), Int32(frames), mix.baseAddress, nil, nil, 0)
+                        return
+                    }
+                    tracks[index].pcm.withUnsafeBufferPointer { pcm in
+                        let channels = max(1, tracks[index].channels)
+                        let audible = !tracks[index].muted && (!anySolo || tracks[index].solo)
+                        buffer[index] = PAMixTrack(
+                            pcm: pcm.baseAddress,
+                            frameCount: Int32(pcm.count / channels),
+                            channels: Int32(channels),
+                            outputPair: Int32(tracks[index].outputPair),
+                            volume: tracks[index].volume,
+                            audible: audible ? 1 : 0
+                        )
+                        bind(index + 1)
                     }
                 }
+                bind(0)
             }
-            tracks[trackIndex].readPosition = sample
         }
-        sample += Int64(count)
-        hitSectionBoundary = sections.contains { $0.startSample == sample } || (length > 0 && sample >= length)
-        for trackIndex in tracks.indices {
-            tracks[trackIndex].readPosition = sample
+        sample = state.sample
+        playing = state.playing != 0
+        fadeRemaining = state.fadeRemaining >= 0 ? state.fadeRemaining : nil
+        lastJumpError = state.jumpError
+        hitSectionBoundary = state.hitBoundary != 0
+        if state.landingSample == Int64.max {
+            queuedSectionID = nil
+            queuedSectionName = ""
+            queuedLandingSample = nil
         }
-        if var fadeRemaining {
-            fadeRemaining = max(0, fadeRemaining - Int64(count))
-            self.fadeRemaining = fadeRemaining
-        }
-    }
-
-    private func fadeGain() -> Float {
-        guard let fadeRemaining else { return 1 }
-        let total = max(1, fadeSeconds * sampleRate)
-        return Float(max(0, min(1, Double(fadeRemaining) / total)))
+        currentSectionName = section(at: sample)?.name ?? currentSectionName
+        markReads(at: sample)
+        return mixScratch
     }
 
     private mutating func performJump(to target: Section) {
