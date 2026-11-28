@@ -5,6 +5,7 @@ var seconds = 600
 var sourceA = "Main"
 var sourceB = "Lower third"
 var jsonPath: String?
+var latencyOutput: String?
 var args = Array(CommandLine.arguments.dropFirst())
 var index = 0
 while index < args.count {
@@ -24,9 +25,23 @@ while index < args.count {
         }
     case "--json":
         if index < args.count { jsonPath = args[index]; index += 1 }
+    case "--latency":
+        if index < args.count { latencyOutput = args[index]; index += 1 }
     default:
         break
     }
+}
+
+if let latencyOutput {
+    let code: Int32 = latencyOutput.withCString { query in
+        if let jsonPath {
+            return jsonPath.withCString { pointer in
+                pa_ndi_latency_probe(query, Int32(seconds), pointer)
+            }
+        }
+        return pa_ndi_latency_probe(query, Int32(seconds), nil)
+    }
+    exit(code)
 }
 
 let code: Int32 = sourceA.withCString { pointerA in

@@ -32,9 +32,13 @@ final class Compositor {
     private var camera: CameraFeed?
     private var cameraBuffer: MTLBuffer?
     private var cameraFrames: UInt64 = 0
+    private var media: MediaFeed?
+    private let paceLock = NSLock()
+    private var gpuBusy = false
     private var frameCounter: UInt64 = 0
     private var running = false
     private var thread: Thread?
+    private let stopped = DispatchSemaphore(value: 0)
     private let snapshotLock = NSLock()
     private var snapshot = RenderSnapshot()
     private var timebase = mach_timebase_info_data_t()
@@ -68,6 +72,10 @@ final class Compositor {
         self.camera = camera
     }
 
+    func attachMedia(_ media: MediaFeed) {
+        self.media = media
+    }
+
     func setSnapshot(_ snapshot: RenderSnapshot) {
         snapshotLock.lock()
         self.snapshot = snapshot
@@ -91,6 +99,7 @@ final class Compositor {
         running = true
         let thread = Thread { [weak self] in
             self?.loop()
+            self?.stopped.signal()
         }
         thread.name = "presentation.compositor"
         thread.qualityOfService = .userInteractive
@@ -99,22 +108,50 @@ final class Compositor {
     }
 
     func stop() {
+        guard running else { return }
         running = false
         thread?.cancel()
+        _ = stopped.wait(timeout: .now() + 1)
     }
 
     private func loop() {
-        var next = mach_absolute_time()
         let ticks = UInt64(1_000_000_000.0 / 60.0 * Double(timebase.denom) / Double(timebase.numer))
+        let slice = max(UInt64(1), ticks / 30)
         while running {
-            tick()
-            next += ticks
-            let now = mach_absolute_time()
-            if next + ticks < now {
-                next = now
+            while running && isGPUBusy() {
+                mach_wait_until(mach_absolute_time() + slice)
             }
-            mach_wait_until(next)
+            let before = receivedInputFrames()
+            let started = mach_absolute_time()
+            tick()
+            let earliest = started + ticks * 9 / 10
+            let deadline = started + ticks
+            while running && mach_absolute_time() < deadline {
+                let now = mach_absolute_time()
+                if now >= earliest && !isGPUBusy() && receivedInputFrames() != before { break }
+                let wake = min(deadline, now + slice)
+                if wake > now { mach_wait_until(wake) }
+            }
         }
+    }
+
+    private func isGPUBusy() -> Bool {
+        paceLock.lock()
+        defer { paceLock.unlock() }
+        return gpuBusy
+    }
+
+    private func setGPUBusy(_ busy: Bool) {
+        paceLock.lock()
+        gpuBusy = busy
+        paceLock.unlock()
+    }
+
+    private func receivedInputFrames() -> UInt64 {
+        snapshotLock.lock()
+        defer { snapshotLock.unlock() }
+        guard let receiver = snapshot.receiver, !snapshot.liveCleared else { return 0 }
+        return pa_recv_bridge_frames_received(receiver)
     }
 
     private func tick() {
@@ -122,12 +159,16 @@ final class Compositor {
         let frame = snapshot
         snapshotLock.unlock()
         updateText(frame)
+        if let path = frame.slideImagePath, MediaKind.isVideo(path), !frame.slideCleared {
+            _ = media?.blit(into: slide.currentSurface)
+        }
         guard let commandBuffer = queue.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
 
         var liveSlot = -1
         var liveBridge: OpaquePointer?
         var usedCamera = false
+        var inputFrame: UInt64 = 0
         if let camera, !frame.liveCleared, let shot = camera.copyLatest() {
             if cameraBuffer == nil || cameraBuffer?.length != shot.data.count {
                 cameraBuffer = device.makeBuffer(length: shot.data.count, options: .storageModeShared)
@@ -160,6 +201,7 @@ final class Compositor {
             if slot >= 0, let pointer = pa_recv_bridge_slot_ptr(receiver, slot) {
                 liveSlot = Int(slot)
                 liveBridge = receiver
+                inputFrame = number
                 let capacity = Int(pa_recv_bridge_frame_bytes(receiver))
                 if let buffer = device.makeBuffer(bytesNoCopy: pointer, length: capacity, options: .storageModeShared, deallocator: nil) {
                     zeroCopyLive = true
@@ -246,13 +288,15 @@ final class Compositor {
             timings[output.id] = timing
         }
         encoder.endEncoding()
+        setGPUBusy(true)
         commandBuffer.addCompletedHandler { [weak self] buffer in
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             for (sender, slot, number) in publishes {
                 let sendNS = self?.nowNanoseconds() ?? 0
-                let xml = String(format: "<presentationapp frame=\"%llu\" send_ns=\"%lld\"/>", number, sendNS)
+                let xml = String(format: "<presentationapp frame=\"%llu\" input_frame=\"%llu\" send_ns=\"%lld\"/>", number, inputFrame, sendNS)
                 xml.withCString { pa_sender_bridge_publish(sender, slot, number, sendNS, $0) }
             }
+            self?.setGPUBusy(false)
             if let liveBridge, liveSlot >= 0 {
                 pa_recv_bridge_release(liveBridge, Int32(liveSlot))
             }

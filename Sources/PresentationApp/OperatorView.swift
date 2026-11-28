@@ -101,6 +101,9 @@ struct OperatorView: View {
                     }
                 }
             }
+            Button("Open sample service") {
+                do { try engine.loadDemoService() } catch { engine.statusLine = error.localizedDescription }
+            }
             Text("Slides").font(.headline)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
@@ -119,13 +122,12 @@ struct OperatorView: View {
                     }
                 }
             }
-            Picker("Lines", selection: $engine.linesPerSlide) {
+            Picker("Lines", selection: Binding(get: { engine.linesPerSlide }, set: { engine.setLinesPerSlide($0) })) {
                 Text("1").tag(1)
                 Text("2").tag(2)
                 Text("4").tag(4)
             }
             .pickerStyle(.segmented)
-            .onChange(of: engine.linesPerSlide) { _, value in engine.setLinesPerSlide(value) }
         }
         .frame(minWidth: 280, maxWidth: 360)
     }
@@ -140,9 +142,15 @@ struct OperatorView: View {
                 RoundedRectangle(cornerRadius: 12).fill(Color.black)
                 VStack(spacing: 8) {
                     if let slide {
+                        if let path = slide.imagePath, !MediaKind.isVideo(path), let image = NSImage(contentsOfFile: path) {
+                            Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 140)
+                        }
                         Text(slide.itemTitle).font(.caption).foregroundStyle(.orange)
                         Text(slide.lines.joined(separator: "\n")).font(.title3).multilineTextAlignment(.center)
                         if let reference = slide.reference { Text(reference).font(.caption).foregroundStyle(.yellow) }
+                        if slide.imagePath.map(MediaKind.isVideo) == true {
+                            Text("Video").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding()
@@ -164,6 +172,7 @@ struct OperatorView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 Button("Clear all") { engine.clearAll() }
+                Button("Clear to logo") { engine.clearToLogo() }
             }
             HStack {
                 Button("Show announcement") { engine.announcement = "Welcome"; engine.cleared.remove(.announcements); engine.objectWillChange.send() }
@@ -310,6 +319,7 @@ struct OperatorView: View {
 
     private func installKeys() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if NSApp.keyWindow?.firstResponder is NSTextView { return event }
             switch event.keyCode {
             case 124, 49, 121: engine.next(); return nil
             case 123, 116: engine.previous(); return nil

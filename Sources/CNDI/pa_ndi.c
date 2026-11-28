@@ -77,6 +77,8 @@ typedef NDIlib_frame_type_e (*pfn_recv_capture)(
 );
 typedef void (*pfn_recv_free_video)(NDIlib_recv_instance_t, const NDIlib_video_frame_v2_t *);
 typedef void (*pfn_recv_perf)(NDIlib_recv_instance_t, NDIlib_recv_performance_t *, NDIlib_recv_performance_t *);
+typedef void (*pfn_recv_queue)(NDIlib_recv_instance_t, NDIlib_recv_queue_t *);
+typedef bool (*pfn_recv_set_delay)(NDIlib_recv_instance_t, int);
 
 static struct {
     void *handle;
@@ -96,6 +98,8 @@ static struct {
     pfn_recv_capture recv_capture;
     pfn_recv_free_video recv_free_video;
     pfn_recv_perf recv_perf;
+    pfn_recv_queue recv_queue;
+    pfn_recv_set_delay recv_set_delay;
     int initialized;
     int hx3;
     char hx3_status[160];
@@ -163,6 +167,8 @@ int pa_ndi_load(const char *explicit_path) {
     LOAD(recv_free_video, "NDIlib_recv_free_video_v2");
     LOAD(recv_perf, "NDIlib_recv_get_performance");
 #undef LOAD
+    g_ndi.recv_queue = (pfn_recv_queue)dlsym(g_ndi.handle, "NDIlib_recv_get_queue");
+    g_ndi.recv_set_delay = (pfn_recv_set_delay)dlsym(g_ndi.handle, "NDIlib_recv_set_video_delay");
 
     if (!g_ndi.initialize()) {
         set_error("NDIlib_initialize returned false");
@@ -606,7 +612,7 @@ int pa_ndi_sender_run(const char *shm_name) {
             }
         }
         if (best < 0) {
-            usleep(500);
+            usleep(100);
             continue;
         }
         for (int i = 0; i < PA_SLOT_COUNT; i++) {
@@ -925,6 +931,9 @@ int pa_ndi_receiver_run(const char *shm_name) {
                 usleep(200000);
                 continue;
             }
+            if (g_ndi.recv_set_delay) {
+                g_ndi.recv_set_delay(recv, 0);
+            }
             applied_generation = generation;
             snprintf(applied_name, sizeof(applied_name), "%s", header->source_name);
             fprintf(stderr, "ndi-receiver: connecting to %s\n", applied_name);
@@ -933,7 +942,7 @@ int pa_ndi_receiver_run(const char *shm_name) {
         NDIlib_video_frame_v2_t video;
         memset(&video, 0, sizeof(video));
         atomic_store(&header->inside_recv, 1);
-        NDIlib_frame_type_e kind = g_ndi.recv_capture(recv, &video, NULL, NULL, 40);
+        NDIlib_frame_type_e kind = g_ndi.recv_capture(recv, &video, NULL, NULL, 8);
         atomic_store(&header->inside_recv, 0);
         atomic_store(&header->heartbeat_ns, (uint64_t)now_ns());
         if (kind == NDIlib_frame_type_none || kind == NDIlib_frame_type_error) {
@@ -941,6 +950,25 @@ int pa_ndi_receiver_run(const char *shm_name) {
         }
         if (kind != NDIlib_frame_type_video) {
             continue;
+        }
+        /* The SDK can queue more than one frame. Copy only the newest so the compositor is not a frame behind. */
+        if (g_ndi.recv_queue) {
+            for (int extra = 0; extra < 32; extra++) {
+                NDIlib_recv_queue_t queued;
+                memset(&queued, 0, sizeof(queued));
+                g_ndi.recv_queue(recv, &queued);
+                if (queued.video_frames <= 0) {
+                    break;
+                }
+                NDIlib_video_frame_v2_t newer;
+                memset(&newer, 0, sizeof(newer));
+                NDIlib_frame_type_e next = g_ndi.recv_capture(recv, &newer, NULL, NULL, 0);
+                if (next != NDIlib_frame_type_video) {
+                    break;
+                }
+                g_ndi.recv_free_video(recv, &video);
+                video = newer;
+            }
         }
         atomic_store(&header->connected, 1);
         size_t payload = video_payload_bytes(&video);
@@ -1059,6 +1087,9 @@ static void *test_thread(void *arg) {
     if (!recv) {
         snprintf(job->error, sizeof(job->error), "recv create failed");
         return NULL;
+    }
+    if (g_ndi.recv_set_delay) {
+        g_ndi.recv_set_delay(recv, 0);
     }
     int64_t started = 0;
     int64_t wait_origin = now_ns();
@@ -1242,4 +1273,295 @@ int pa_ndi_receive_test(const PAReceiveTestRequest *request) {
         fclose(out);
     }
     return ok ? 0 : 1;
+}
+
+enum { kProbeWidth = 1920, kProbeHeight = 1080, kProbeBits = 24, kProbeBlock = 20 };
+
+static void fill_uyvy_block(uint8_t *base, int stride, int x, int y, int w, int h, int luma) {
+    int x0 = x & ~1;
+    int x1 = (x + w + 1) & ~1;
+    if (x1 > kProbeWidth) x1 = kProbeWidth;
+    for (int row = y; row < y + h && row < kProbeHeight; row++) {
+        uint8_t *line = base + (size_t)row * (size_t)stride;
+        for (int px = x0; px < x1; px += 2) {
+            uint8_t *pair = line + (size_t)px * 2u;
+            pair[0] = 128;
+            pair[1] = (uint8_t)luma;
+            pair[2] = 128;
+            pair[3] = (uint8_t)luma;
+        }
+    }
+}
+
+static void stamp_frame_number(uint8_t *base, int stride, uint32_t frame) {
+    int blocks = 2 + kProbeBits;
+    int origin = (kProbeWidth - blocks * kProbeBlock) / 2;
+    origin &= ~1;
+    fill_uyvy_block(base, stride, origin, 40, kProbeBlock, 12, 235);
+    fill_uyvy_block(base, stride, origin + kProbeBlock, 40, kProbeBlock, 12, 16);
+    for (int bit = 0; bit < kProbeBits; bit++) {
+        int luma = (frame & (1u << bit)) ? 235 : 16;
+        fill_uyvy_block(base, stride, origin + (2 + bit) * kProbeBlock, 40, kProbeBlock, 12, luma);
+    }
+}
+
+static int read_luma(const uint8_t *base, int stride, int width, int x, int y) {
+    if (x < 0 || y < 0 || x >= width) return 0;
+    int pair = x & ~1;
+    const uint8_t *p = base + (size_t)y * (size_t)stride + (size_t)pair * 2u;
+    return (x & 1) ? p[3] : p[1];
+}
+
+static int decode_frame_number(const uint8_t *base, int stride, int width, int height) {
+    if (width < 640 || height < 80) return -1;
+    int blocks = 2 + kProbeBits;
+    int origin = (width - blocks * kProbeBlock) / 2;
+    int y = 46;
+    if (y >= height) return -1;
+    int syncWhite = read_luma(base, stride, width, origin + kProbeBlock / 2, y);
+    int syncBlack = read_luma(base, stride, width, origin + kProbeBlock + kProbeBlock / 2, y);
+    if (syncWhite < 140 || syncBlack > 80) return -1;
+    uint32_t frame = 0;
+    for (int bit = 0; bit < kProbeBits; bit++) {
+        int sample = read_luma(base, stride, width, origin + (2 + bit) * kProbeBlock + kProbeBlock / 2, y);
+        if (sample > 128) frame |= (1u << bit);
+    }
+    return (int)frame;
+}
+
+typedef struct ProbeSend {
+    NDIlib_send_instance_t sender;
+    _Atomic int running;
+    _Atomic uint64_t sent;
+} ProbeSend;
+
+static void *probe_send_thread(void *arg) {
+    ProbeSend *job = arg;
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    int stride = kProbeWidth * 2;
+    size_t bytes = (size_t)stride * (size_t)kProbeHeight;
+    uint8_t *buffers[2];
+    buffers[0] = calloc(1, bytes);
+    buffers[1] = calloc(1, bytes);
+    if (!buffers[0] || !buffers[1]) {
+        free(buffers[0]);
+        free(buffers[1]);
+        atomic_store(&job->running, 0);
+        return NULL;
+    }
+    for (int i = 0; i < 2; i++) {
+        memset(buffers[i], 128, bytes);
+        for (size_t y = 0; y < kProbeHeight; y++) {
+            uint8_t *row = buffers[i] + y * (size_t)stride;
+            for (int x = 0; x < kProbeWidth; x += 2) {
+                row[x * 2 + 1] = 40;
+                row[x * 2 + 3] = 40;
+            }
+        }
+    }
+    uint64_t frame = 0;
+    int which = 0;
+    uint64_t start = mach_absolute_time();
+    mach_timebase_info_data_t timebase;
+    mach_timebase_info(&timebase);
+    uint64_t tick = 1000000000ull / 60ull * (uint64_t)timebase.denom / (uint64_t)timebase.numer;
+    while (atomic_load(&job->running)) {
+        uint8_t *plane = buffers[which];
+        stamp_frame_number(plane, stride, (uint32_t)frame);
+        char meta[128];
+        int64_t send_ns = now_ns();
+        snprintf(meta, sizeof(meta), "<presentationapp frame=\"%llu\" send_ns=\"%lld\"/>", (unsigned long long)frame, (long long)send_ns);
+        NDIlib_video_frame_v2_t video;
+        memset(&video, 0, sizeof(video));
+        video.xres = kProbeWidth;
+        video.yres = kProbeHeight;
+        video.FourCC = NDIlib_FourCC_video_type_UYVY;
+        video.frame_rate_N = 60;
+        video.frame_rate_D = 1;
+        video.frame_format_type = NDIlib_frame_format_type_progressive;
+        video.timecode = NDIlib_send_timecode_synthesize;
+        video.p_data = plane;
+        video.line_stride_in_bytes = stride;
+        video.p_metadata = meta;
+        g_ndi.send_video_async(job->sender, &video);
+        atomic_store(&job->sent, frame);
+        frame++;
+        which ^= 1;
+        uint64_t due = start + frame * tick;
+        uint64_t now = mach_absolute_time();
+        if (due > now) mach_wait_until(due);
+    }
+    g_ndi.send_video_async(job->sender, NULL);
+    free(buffers[0]);
+    free(buffers[1]);
+    return NULL;
+}
+
+int pa_ndi_latency_probe(const char *output_query, int seconds, const char *json_path) {
+    if (!output_query || seconds <= 0) return 2;
+    if (!pa_ndi_load(NULL)) {
+        fprintf(stderr, "latency probe: %s\n", pa_ndi_last_error());
+        return 1;
+    }
+    NDIlib_send_create_t create;
+    memset(&create, 0, sizeof(create));
+    create.p_ndi_name = "Latency Probe";
+    create.clock_video = false;
+    create.clock_audio = false;
+    NDIlib_send_instance_t sender = g_ndi.send_create(&create);
+    if (!sender) {
+        fprintf(stderr, "latency probe: could not create the test sender\n");
+        return 1;
+    }
+    ProbeSend job;
+    job.sender = sender;
+    atomic_store(&job.running, 1);
+    atomic_store(&job.sent, 0);
+    pthread_t thread;
+    pthread_create(&thread, NULL, probe_send_thread, &job);
+    fprintf(stderr, "latency probe: sending Latency Probe, looking for \"%s\"\n", output_query);
+
+    char name[512] = {0};
+    char url[512] = {0};
+    int found = 0;
+    PAFinder *finder = pa_ndi_finder_create();
+    int64_t search_deadline = now_ns() + 20000000000LL;
+    while (finder && now_ns() < search_deadline && !found) {
+        PASourceInfo sources[64];
+        int count = pa_ndi_finder_poll(finder, sources, 64, 300);
+        for (int i = 0; i < count; i++) {
+            if (name_matches(sources[i].name, output_query)) {
+                snprintf(name, sizeof(name), "%s", sources[i].name);
+                snprintf(url, sizeof(url), "%s", sources[i].url);
+                found = 1;
+                fprintf(stderr, "latency probe: measuring %s\n", name);
+                break;
+            }
+        }
+    }
+    if (finder) pa_ndi_finder_destroy(finder);
+
+    int samples[4096];
+    int sample_count = 0;
+    int64_t frames = 0;
+    int64_t gaps = 0;
+    int64_t last_number = -1;
+    int64_t ndi_dropped = 0;
+    int width = 0;
+    int height = 0;
+    uint32_t fourcc = 0;
+    char error[160] = {0};
+    int64_t started = 0;
+    if (!found) {
+        snprintf(error, sizeof(error), "output not found");
+    } else {
+        NDIlib_recv_create_v3_t recv_create;
+        memset(&recv_create, 0, sizeof(recv_create));
+        recv_create.source_to_connect_to.p_ndi_name = name;
+        recv_create.source_to_connect_to.p_url_address = url[0] ? url : NULL;
+        recv_create.color_format = NDIlib_recv_color_format_fastest;
+        recv_create.bandwidth = NDIlib_recv_bandwidth_highest;
+        recv_create.allow_video_fields = false;
+        recv_create.p_ndi_recv_name = "Latency Probe Meter";
+        NDIlib_recv_instance_t recv = g_ndi.recv_create(&recv_create);
+        if (!recv) {
+            snprintf(error, sizeof(error), "recv create failed");
+        } else {
+            if (g_ndi.recv_set_delay) g_ndi.recv_set_delay(recv, 0);
+            int64_t deadline = (int64_t)seconds * 1000000000LL;
+            int64_t wait_origin = now_ns();
+            while (1) {
+                NDIlib_video_frame_v2_t video;
+                memset(&video, 0, sizeof(video));
+                NDIlib_frame_type_e kind = g_ndi.recv_capture(recv, &video, NULL, NULL, 200);
+                int64_t now = now_ns();
+                if (kind == NDIlib_frame_type_video) {
+                    width = video.xres;
+                    height = video.yres;
+                    fourcc = (uint32_t)video.FourCC;
+                    int decoded = -1;
+                    if (video.p_data) {
+                        int stride = video.line_stride_in_bytes > 0 ? video.line_stride_in_bytes : video.xres * 2;
+                        if (video.FourCC == NDIlib_FourCC_video_type_UYVY || video.FourCC == NDIlib_FourCC_video_type_UYVA) {
+                            decoded = decode_frame_number(video.p_data, stride, video.xres, video.yres);
+                        }
+                    }
+                    uint64_t meta_frame = 0;
+                    if (decoded < 0 && parse_attr_u64(video.p_metadata, "input_frame", &meta_frame) && meta_frame > 0) {
+                        decoded = (int)meta_frame;
+                    }
+                    if (decoded >= 0) {
+                        if (started == 0) started = now;
+                        frames++;
+                        uint64_t sent_now = atomic_load(&job.sent);
+                        if (sample_count < 4096) {
+                            int behind = (int)sent_now - decoded;
+                            if (behind < 0) behind = 0;
+                            samples[sample_count++] = behind;
+                        }
+                        if (last_number >= 0 && decoded > last_number + 1) {
+                            gaps += decoded - last_number - 1;
+                        }
+                        last_number = decoded;
+                    }
+                    g_ndi.recv_free_video(recv, &video);
+                    if (started != 0 && now - started >= deadline) break;
+                    if (started == 0 && now - wait_origin > 25000000000LL) {
+                        snprintf(error, sizeof(error), "timed out waiting for the frame counter");
+                        break;
+                    }
+                } else if (started != 0 && now - started >= deadline) {
+                    break;
+                } else if (started == 0 && now - wait_origin > 25000000000LL) {
+                    snprintf(error, sizeof(error), "timed out waiting for video");
+                    break;
+                }
+            }
+            NDIlib_recv_performance_t total, dropped;
+            memset(&total, 0, sizeof(total));
+            memset(&dropped, 0, sizeof(dropped));
+            g_ndi.recv_perf(recv, &total, &dropped);
+            ndi_dropped = dropped.video_frames;
+            g_ndi.recv_destroy(recv);
+            if (started != 0) {
+                /* Freeze the window before tearing the sender down. */
+                started = now_ns() - started;
+            }
+        }
+    }
+    atomic_store(&job.running, 0);
+    pthread_join(thread, NULL);
+    g_ndi.send_destroy(sender);
+
+    int median = 0;
+    int maximum = 0;
+    if (sample_count > 0) {
+        int sorted[4096];
+        memcpy(sorted, samples, sizeof(int) * (size_t)sample_count);
+        for (int i = 1; i < sample_count; i++) {
+            int value = sorted[i];
+            int j = i;
+            while (j > 0 && sorted[j - 1] > value) {
+                sorted[j] = sorted[j - 1];
+                j--;
+            }
+            sorted[j] = value;
+        }
+        median = sorted[sample_count / 2];
+        maximum = sorted[sample_count - 1];
+    }
+    double elapsed = started ? (double)started / 1.0e9 : 0;
+    double fps = elapsed > 0 ? (double)frames / elapsed : 0;
+    char fcc[5];
+    fourcc_string(fourcc, fcc);
+    int pass = found && sample_count > 30 && median <= 1 && fps >= 55.0 && ndi_dropped == 0;
+    FILE *out = json_path ? fopen(json_path, "w") : stdout;
+    if (!out) out = stderr;
+    fprintf(out,
+            "{\"output\":\"%s\",\"found\":%s,\"frames\":%lld,\"fps\":%.3f,\"decoded\":%d,\"gaps\":%lld,\"ndi_dropped\":%lld,\"latency_frames_median\":%d,\"latency_frames_max\":%d,\"width\":%d,\"height\":%d,\"fourcc\":\"%s\",\"error\":\"%s\",\"pass\":%s}\n",
+            name, found ? "true" : "false", (long long)frames, fps, sample_count, (long long)gaps,
+            (long long)ndi_dropped, median, maximum, width, height, fcc, error, pass ? "true" : "false");
+    if (out != stdout && out != stderr) fclose(out);
+    fprintf(stderr, "latency probe: fps=%.2f median=%d max=%d drops=%lld pass=%s\n", fps, median, maximum, (long long)ndi_dropped, pass ? "true" : "false");
+    return pass ? 0 : 1;
 }

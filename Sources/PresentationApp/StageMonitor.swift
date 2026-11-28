@@ -31,7 +31,12 @@ final class StageMonitor {
     }
 
     /// Full screen on a second display. If that display goes away, come back as a window on the main screen.
+    /// PRESENTATION_KEEP_DISPLAYS=1 leaves the stage as a normal window on the main screen.
     func followDisplays() {
+        if ProcessInfo.processInfo.environment["PRESENTATION_KEEP_DISPLAYS"] == "1" {
+            placeAsWindow()
+            return
+        }
         let extras = NSScreen.screens.filter { $0 != NSScreen.main }
         if let screen = extras.first {
             let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue ?? screen.localizedName
@@ -43,6 +48,10 @@ final class StageMonitor {
             window.orderFrontRegardless()
             return
         }
+        placeAsWindow()
+    }
+
+    private func placeAsWindow() {
         guard placedOn != "window" else { return }
         placedOn = "window"
         window.styleMask = [.titled, .resizable, .miniaturizable]

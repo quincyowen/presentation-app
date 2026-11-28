@@ -53,6 +53,8 @@ final class Engine: ObservableObject, ShowControl {
     @Published var powerpointKeepsPictures = true
     @Published var transport = TransportSnapshot()
     let multitrack = MultitrackPlayer()
+    let media = MediaFeed()
+    private var appliedLinesPerSlide = 2
     var operatorReady = false
     let launchedAt = Date()
 
@@ -101,6 +103,7 @@ final class Engine: ObservableObject, ShowControl {
         home = URL(fileURLWithPath: homePath)
         plan = SamplePlan.make(linesPerSlide: 2)
         compositor = try Compositor()
+        compositor.attachMedia(media)
         log = FrameLog(directory: home.appendingPathComponent("logs"))
         server = ControlServer(router: router)
         router.control = self
@@ -178,6 +181,7 @@ final class Engine: ObservableObject, ShowControl {
         }
         previewIndex = min(liveIndex + 1, plan.slides.count - 1)
         revealLyrics()
+        applySlideSideEffects()
         publishSnapshot()
         broadcast()
     }
@@ -186,6 +190,7 @@ final class Engine: ObservableObject, ShowControl {
         liveIndex = max(0, liveIndex - 1)
         previewIndex = min(liveIndex + 1, max(0, plan.slides.count - 1))
         revealLyrics()
+        applySlideSideEffects()
         publishSnapshot()
         broadcast()
     }
@@ -195,27 +200,74 @@ final class Engine: ObservableObject, ShowControl {
         liveIndex = index
         previewIndex = min(index + 1, plan.slides.count - 1)
         revealLyrics()
+        applySlideSideEffects()
         publishSnapshot()
         broadcast()
     }
 
     func setLinesPerSlide(_ value: Int) {
         if sundayLock { statusLine = "Sunday lock is on. Line count stays as it is."; return }
-        let currentID = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].id : nil
-        linesPerSlide = max(1, min(4, value))
-        plan = SamplePlan.make(linesPerSlide: linesPerSlide)
-        if let currentID, let index = plan.slides.firstIndex(where: { $0.itemTitle == plan.slides.first?.itemTitle && $0.id == currentID }) {
+        let next = max(1, min(4, value))
+        guard next != appliedLinesPerSlide else {
+            linesPerSlide = next
+            return
+        }
+        appliedLinesPerSlide = next
+        linesPerSlide = next
+        let currentTitle = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemTitle : nil
+        let currentSection = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].sectionLabel : nil
+        if plan.id == SamplePlan.id || plan.id.isEmpty {
+            plan = SamplePlan.make(linesPerSlide: next)
+        } else {
+            plan.slides = PlanReflow.apply(plan.slides, perSlide: next)
+        }
+        if let currentTitle, let index = plan.slides.firstIndex(where: { $0.itemTitle == currentTitle && $0.sectionLabel == currentSection }) {
+            liveIndex = index
+        } else if let currentTitle, let index = plan.slides.firstIndex(where: { $0.itemTitle == currentTitle }) {
             liveIndex = index
         } else {
-            liveIndex = 0
+            liveIndex = min(liveIndex, max(0, plan.slides.count - 1))
         }
         previewIndex = min(liveIndex + 1, max(0, plan.slides.count - 1))
+        applySlideSideEffects()
         publishSnapshot()
+    }
+
+    func loadDemoService() throws {
+        let files = try DemoMedia.write(into: library.mediaDirectory)
+        plan = ServiceDemo.make(imagePath: files.image.path, videoPath: files.video.path, linesPerSlide: linesPerSlide)
+        liveIndex = 0
+        previewIndex = min(1, max(0, plan.slides.count - 1))
+        announcement = "Visitors are welcome."
+        cleared.remove(.announcements)
+        cleared.remove(.slide)
+        cleared.remove(.lowerThird)
+        applySlideSideEffects()
+        publishSnapshot()
+        statusLine = "Loaded the sample service."
+        broadcast()
+    }
+
+    private func applySlideSideEffects() {
+        guard let slide = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex] : nil else {
+            media.stop()
+            return
+        }
+        if slide.itemType == .announcement {
+            announcement = slide.lines.joined(separator: " ")
+            cleared.remove(.announcements)
+        }
+        if let path = slide.imagePath, MediaKind.isVideo(path), !cleared.contains(.slide) {
+            media.play(path: path)
+        } else {
+            media.stop()
+        }
     }
 
     func clear(_ layer: LayerKind) {
         cleared.insert(layer)
         if layer == .audio { audio.stop(fadeOut: 0.4) }
+        if layer == .slide { media.stop() }
         if layer == .mask { maskEnabled = false }
         publishSnapshot()
         broadcast()
@@ -224,9 +276,19 @@ final class Engine: ObservableObject, ShowControl {
     func clearAll() {
         cleared = Set(LayerKind.allCases)
         maskEnabled = false
+        media.stop()
         audio.stop(fadeOut: 0.35)
         publishSnapshot()
         broadcast()
+    }
+
+    func clearToLogo() {
+        media.stop()
+        cleared.insert(.slide)
+        cleared.insert(.lowerThird)
+        cleared.insert(.announcements)
+        cleared.insert(.messages)
+        showProp("logo")
     }
 
     func blackout() {
@@ -681,8 +743,11 @@ final class Engine: ObservableObject, ShowControl {
                 "liveIndex": self.liveIndex,
                 "previewIndex": self.previewIndex,
                 "slideCount": self.plan.slides.count,
+                "service": self.plan.title,
                 "live": self.slideJSON(slide),
                 "preview": self.slideJSON(preview),
+                "announcement": self.announcement,
+                "overlay": self.overlay,
                 "cleared": self.cleared.map(\.rawValue).sorted(),
                 "layers": LayerKind.stackOrder.map(\.rawValue) + [LayerKind.audio.rawValue],
             ]
@@ -694,6 +759,8 @@ final class Engine: ObservableObject, ShowControl {
     func apiGo(slide: Int) { onMain { self.go(to: slide) } }
     func apiClearLayer(_ name: String) { onMain { if let layer = LayerKind(rawValue: name) { self.clear(layer) } } }
     func apiClearAll() { onMain { self.clearAll() } }
+    func apiClearToLogo() { onMain { self.clearToLogo() } }
+    func apiLoadDemoService() throws { try onMain { try self.loadDemoService() } }
     func apiOutputs() -> [[String: Any]] { onMain { self.outputs.map(self.outputJSON) } }
     func apiAddOutput(_ body: [String: Any]) throws -> [String: Any] {
         try onMain {
@@ -766,6 +833,7 @@ final class Engine: ObservableObject, ShowControl {
             case "clear-lyrics": self.clear(.slide); self.clear(.lowerThird)
             case "clear-lower-third": self.clear(.lowerThird)
             case "blackout": self.blackout()
+            case "clear-to-logo": self.clearToLogo()
             default: throw PluginError.unavailable("No cue \(id)")
             }
         }
@@ -794,6 +862,8 @@ final class Engine: ObservableObject, ShowControl {
             "section": slide.sectionLabel,
             "lines": slide.lines,
             "reference": slide.reference ?? "",
+            "image": slide.imagePath ?? "",
+            "video": slide.imagePath.map { MediaKind.isVideo($0) } ?? false,
         ]
     }
 

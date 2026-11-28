@@ -70,7 +70,8 @@ final class OutputWindows {
     }
 
     private func makeWindow(for output: OutputDescriptor, displays: [DisplayInfo]) -> NSWindow {
-        if output.kind == .physicalDisplay, let display = displays.first(where: { $0.id == output.displayUUID }),
+        let keepDisplays = ProcessInfo.processInfo.environment["PRESENTATION_KEEP_DISPLAYS"] == "1"
+        if !keepDisplays, output.kind == .physicalDisplay, let display = displays.first(where: { $0.id == output.displayUUID }),
            let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID }) {
             let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
             window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)

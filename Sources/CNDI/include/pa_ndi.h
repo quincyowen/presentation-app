@@ -91,6 +91,9 @@ typedef struct PAReceiveTestRequest {
 
 int pa_ndi_receive_test(const PAReceiveTestRequest *request);
 
+/* Sends a frame-numbered pattern and measures how many frames behind `output_query` is. */
+int pa_ndi_latency_probe(const char *output_query, int seconds, const char *json_path);
+
 #ifdef __cplusplus
 }
 #endif

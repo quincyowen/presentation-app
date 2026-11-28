@@ -258,7 +258,14 @@ public enum ItemType: String, Codable, Equatable {
     case sermon
     case announcement
     case header
+    case media
     case other
+}
+
+public enum MediaKind {
+    public static func isVideo(_ path: String) -> Bool {
+        ["mp4", "mov", "m4v"].contains((path as NSString).pathExtension.lowercased())
+    }
 }
 
 public struct PlanSlide: Identifiable, Codable, Equatable {

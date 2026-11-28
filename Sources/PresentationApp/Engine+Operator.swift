@@ -155,7 +155,7 @@ extension Engine {
                 throw PluginError.unavailable("No file at \(path)")
             }
             self.importFiles([url])
-            if self.statusLine.contains("could not") || self.statusLine.contains("Drop a") || self.statusLine.contains("not a") {
+            if self.statusLine.contains("could not") || self.statusLine.contains("did not") || self.statusLine.contains("Drop a") || self.statusLine.contains("not a") {
                 throw PluginError.unavailable(self.statusLine)
             }
         }

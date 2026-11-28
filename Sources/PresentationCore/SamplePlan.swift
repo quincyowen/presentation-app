@@ -1,6 +1,7 @@
 import Foundation
 
 public enum SamplePlan {
+    public static let id = "sample"
     /// Public-domain lyrics (Amazing Grace, John Newton) and the King James Version, which is public domain in the United States.
     /// Chords are inline so the parser can strip them. Nothing here is specific to one congregation.
     public static let chart = """
@@ -55,10 +56,12 @@ public enum SamplePlan {
                 itemType: .scripture,
                 sectionLabel: "Scripture",
                 lines: group,
-                reference: "John 1:1-5"
+                reference: "John 1:1-5",
+                itemIndex: 1
             ))
         }
         return ServicePlan(
+            id: id,
             organizationName: "Sample Congregation",
             title: "Sample service",
             slides: slides

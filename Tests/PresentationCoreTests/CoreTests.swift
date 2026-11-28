@@ -351,6 +351,21 @@ final class MultitrackTests: XCTestCase {
         XCTAssertEqual(session.currentSectionName, "Intro")
     }
 
+    func testDemoServiceKeepsMediaWhenLinesChange() {
+        let plan = ServiceDemo.make(imagePath: "/tmp/still.png", videoPath: "/tmp/clip.mp4", linesPerSlide: 2)
+        XCTAssertEqual(plan.id, ServiceDemo.id)
+        XCTAssertTrue(plan.slides.contains { $0.itemType == .song })
+        XCTAssertTrue(plan.slides.contains { $0.itemType == .scripture })
+        XCTAssertTrue(plan.slides.contains { $0.itemType == .media && $0.imagePath == "/tmp/still.png" })
+        XCTAssertTrue(plan.slides.contains { $0.itemType == .media && MediaKind.isVideo($0.imagePath ?? "") })
+        XCTAssertTrue(plan.slides.contains { $0.itemType == .announcement })
+        let items = Set(plan.slides.map(\.itemIndex))
+        XCTAssertGreaterThanOrEqual(items.count, 5)
+        let reflowed = PlanReflow.apply(plan.slides, perSlide: 1)
+        XCTAssertEqual(reflowed.filter { $0.imagePath != nil }.count, 2)
+        XCTAssertTrue(reflowed.contains { $0.itemType == .announcement && $0.lines.count == 2 })
+    }
+
     func testArrangementSectionsImportWhenPresent() {
         let arrangement: [String: Any] = [
             "sections": [

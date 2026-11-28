@@ -62,6 +62,8 @@ public protocol ShowControl: AnyObject {
     func apiTransportFade(seconds: Double?)
     func apiTransportDemo()
     func apiTransportImmediate(_ enabled: Bool)
+    func apiLoadDemoService() throws
+    func apiClearToLogo()
 }
 
 extension ShowControl {
@@ -100,6 +102,8 @@ extension ShowControl {
     func apiTransportFade(seconds: Double?) {}
     func apiTransportDemo() {}
     func apiTransportImmediate(_ enabled: Bool) {}
+    func apiLoadDemoService() throws {}
+    func apiClearToLogo() {}
 }
 
 public struct ControlResponse {
@@ -140,6 +144,11 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "clear"] { control.apiClearAll(); return .ok(control.apiLive()) }
+            if method == "POST" && segments == ["v1", "clear-to-logo"] { control.apiClearToLogo(); return .ok(control.apiLive()) }
+            if method == "POST" && segments == ["v1", "service", "demo"] {
+                try control.apiLoadDemoService()
+                return .ok(control.apiLive())
+            }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "clear" {
                 control.apiClearLayer(segments[2]); return .ok(control.apiLive())
             }

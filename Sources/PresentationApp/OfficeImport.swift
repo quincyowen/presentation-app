@@ -103,8 +103,8 @@ enum KeynoteImport {
           set outPath to item 2 of argv
           tell application id "com.apple.iWork.Keynote"
             open POSIX file inPath
-            repeat 20 times
-              delay 0.5
+            repeat 40 times
+              delay 0.75
               try
                 export front document to POSIX file outPath as PDF
                 exit repeat
