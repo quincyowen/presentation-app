@@ -39,7 +39,10 @@ struct OperatorView: View {
         .background(Color(red: 0.08, green: 0.09, blue: 0.1))
         .foregroundStyle(.white)
         .sheet(isPresented: $showAdd) { AddOutputSheet(engine: engine) }
-        .onAppear { installKeys() }
+        .onAppear {
+            installKeys()
+            keepWindowsOnPrimaryDisplay()
+        }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for provider in providers {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -315,6 +318,17 @@ struct OperatorView: View {
         if folded.contains("bridge") { return .green }
         if folded.contains("scripture") { return .purple }
         return .blue
+    }
+
+    private func keepWindowsOnPrimaryDisplay() {
+        guard ProcessInfo.processInfo.environment["PRESENTATION_KEEP_DISPLAYS"] == "1",
+              let screen = DisplayCatalog.primaryScreen() else { return }
+        let frame = screen.visibleFrame
+        for window in NSApp.windows where window.title == "Presentation" || window.title == "Stage" {
+            var next = window.frame
+            next.origin = NSPoint(x: frame.minX + 40, y: frame.maxY - next.height - 40)
+            window.setFrame(next, display: true)
+        }
     }
 
     private func installKeys() {

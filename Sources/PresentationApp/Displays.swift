@@ -13,6 +13,11 @@ struct DisplayInfo: Identifiable, Equatable {
 }
 
 enum DisplayCatalog {
+    /// The built-in or origin display. A second monitor is not used for test windows.
+    static func primaryScreen() -> NSScreen? {
+        NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.main
+    }
+
     static func current() -> [DisplayInfo] {
         var count: UInt32 = 0
         CGGetOnlineDisplayList(0, nil, &count)

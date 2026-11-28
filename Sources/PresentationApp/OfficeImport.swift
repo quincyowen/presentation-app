@@ -82,9 +82,30 @@ enum OfficeImport {
 }
 
 enum KeynoteImport {
-    static var isInstalled: Bool {
-        FileManager.default.fileExists(atPath: "/Applications/Keynote.app")
+    struct AppLocation: Equatable {
+        var bundleID: String
+        var url: URL
+        var version: String
     }
+
+    /// The newest Keynote on disk. Keynote 14.5 at `/Applications/Keynote.app`
+    /// (`com.apple.iWork.Keynote`) shows "use the new version" whenever it launches
+    /// if Keynote 16 is also installed, so that older copy is not used.
+    static func currentApp() -> AppLocation? {
+        let candidates = [
+            URL(fileURLWithPath: "/Applications/Keynote.app"),
+            URL(fileURLWithPath: "/Applications/Keynote Creator Studio.app"),
+        ]
+        let found: [AppLocation] = candidates.compactMap { url in
+            guard let dict = NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist")),
+                  let bundleID = dict["CFBundleIdentifier"] as? String,
+                  let version = dict["CFBundleShortVersionString"] as? String else { return nil }
+            return AppLocation(bundleID: bundleID, url: url, version: version)
+        }
+        return found.max { version($0.version, precedes: $1.version) }
+    }
+
+    static var isInstalled: Bool { currentApp() != nil }
 
     static func importFile(url: URL, library: LibraryLayout) throws -> [PlanSlide] {
         let ext = url.pathExtension.lowercased()
@@ -93,36 +114,105 @@ enum KeynoteImport {
         guard ext == "key" else {
             throw OfficeImportError.unreadable("Keynote import takes a .key file, or a PDF or PowerPoint export.")
         }
-        guard isInstalled else {
+        guard let keynote = currentApp() else {
             throw OfficeImportError.unreadable("Keynote is not installed. Export the deck to PDF or PowerPoint and drop that file instead.")
         }
-        let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("keynote-\(UUID().uuidString).pdf")
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("keynote-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let copy = work.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.copyItem(at: url, to: copy)
+        stripQuarantine(copy)
+        let pdf = work.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".pdf")
+        try exportPDF(keynote: keynote, source: copy, destination: pdf)
+        return try PDFSlides.importFile(url: pdf, library: library)
+    }
+
+    /// Opens `source` by POSIX path and exports a PDF. The file object is built outside Keynote so `open` does not show a file dialog.
+    static func exportPDF(keynote: AppLocation, source: URL, destination: URL, timeout: TimeInterval = 40) throws {
         let script = """
         on run argv
-          set inPath to item 1 of argv
-          set outPath to item 2 of argv
-          tell application id "com.apple.iWork.Keynote"
-            open POSIX file inPath
-            repeat 40 times
-              delay 0.75
-              try
-                export front document to POSIX file outPath as PDF
-                exit repeat
-              end try
-            end repeat
-            close front document saving no
+          set inFile to POSIX file (item 1 of argv) as alias
+          set outFile to POSIX file (item 2 of argv)
+          tell application id "\(keynote.bundleID)"
+            set theDoc to open inFile
+            with timeout of 25 seconds
+              export theDoc to outFile as PDF with properties {export style:IndividualSlides, PDF image quality:Better}
+            end timeout
+            close theDoc saving no
           end tell
+          return "exported"
         end run
         """
+        let result = try runAppleScript(script, arguments: [source.path, destination.path], timeout: timeout)
+        guard result.terminationStatus == 0, FileManager.default.fileExists(atPath: destination.path) else {
+            throw OfficeImportError.unreadable(failureMessage(result.standardError, status: result.terminationStatus))
+        }
+    }
+
+    private static func failureMessage(_ standardError: String, status: Int32) -> String {
+        let text = standardError.trimmingCharacters(in: .whitespacesAndNewlines)
+        if status == 15 || text.localizedCaseInsensitiveContains("timed out") {
+            return "Keynote did not finish exporting within the time limit. If macOS is asking to control Keynote, choose Allow and try again. If Keynote is showing a first-launch window, finish that setup and try again."
+        }
+        if text.contains("-1743") || text.localizedCaseInsensitiveContains("not authorized") || text.localizedCaseInsensitiveContains("not permitted") {
+            return "macOS has not allowed Automation control of Keynote. Allow it in System Settings → Privacy & Security → Automation, then import again."
+        }
+        if text.isEmpty {
+            return "Keynote could not export that deck."
+        }
+        return "Keynote could not export that deck. \(text)"
+    }
+
+    private static func stripQuarantine(_ url: URL) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        task.arguments = ["-d", "com.apple.quarantine", url.path]
+        task.standardOutput = Pipe()
+        task.standardError = Pipe()
+        try? task.run()
+        task.waitUntilExit()
+    }
+
+    private static func runAppleScript(_ source: String, arguments: [String], timeout: TimeInterval) throws -> (terminationStatus: Int32, standardError: String) {
+        let scriptURL = FileManager.default.temporaryDirectory.appendingPathComponent("keynote-\(UUID().uuidString).applescript")
+        try source.write(to: scriptURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: scriptURL) }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        task.arguments = ["-e", script, url.path, pdf.path]
+        task.arguments = [scriptURL.path] + arguments
+        let output = Pipe()
+        let errors = Pipe()
+        task.standardOutput = output
+        task.standardError = errors
         try task.run()
-        task.waitUntilExit()
-        guard task.terminationStatus == 0, FileManager.default.fileExists(atPath: pdf.path) else {
-            throw OfficeImportError.unreadable("Keynote did not export that deck. Export it to PDF or PowerPoint and drop that file.")
+        let deadline = Date().addingTimeInterval(timeout)
+        while task.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
         }
-        return try PDFSlides.importFile(url: pdf, library: library)
+        if task.isRunning {
+            task.terminate()
+            let grace = Date().addingTimeInterval(2)
+            while task.isRunning && Date() < grace {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            if task.isRunning { task.interrupt() }
+            return (15, "timed out")
+        }
+        let errorText = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return (task.terminationStatus, errorText)
+    }
+
+    private static func version(_ lhs: String, precedes rhs: String) -> Bool {
+        let left = lhs.split(separator: ".").map { Int($0) ?? 0 }
+        let right = rhs.split(separator: ".").map { Int($0) ?? 0 }
+        let count = max(left.count, right.count)
+        for index in 0..<count {
+            let a = index < left.count ? left[index] : 0
+            let b = index < right.count ? right[index] : 0
+            if a != b { return a < b }
+        }
+        return false
     }
 }
 

@@ -58,7 +58,7 @@ final class StageMonitor {
         window.level = .normal
         window.setContentSize(NSSize(width: 960, height: 540))
         window.title = "Stage"
-        if let screen = NSScreen.main {
+        if let screen = DisplayCatalog.primaryScreen() {
             let frame = screen.visibleFrame
             window.setFrameOrigin(NSPoint(x: frame.minX + 40, y: frame.minY + 40))
         }
