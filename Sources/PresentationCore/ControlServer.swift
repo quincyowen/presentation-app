@@ -53,6 +53,15 @@ public protocol ShowControl: AnyObject {
     func apiShowProp(_ name: String)
     func apiSetStageMessage(_ text: String)
     func apiSetAutoAdvance(_ seconds: Double)
+    func apiTransport() -> [String: Any]
+    func apiTransportPlay()
+    func apiTransportStop()
+    func apiTransportJump(section: String, immediate: Bool)
+    func apiTransportLoop(_ enabled: Bool)
+    func apiTransportVamp(_ enabled: Bool)
+    func apiTransportFade(seconds: Double?)
+    func apiTransportDemo()
+    func apiTransportImmediate(_ enabled: Bool)
 }
 
 extension ShowControl {
@@ -82,6 +91,15 @@ extension ShowControl {
     func apiShowProp(_ name: String) {}
     func apiSetStageMessage(_ text: String) {}
     func apiSetAutoAdvance(_ seconds: Double) {}
+    func apiTransport() -> [String: Any] { [:] }
+    func apiTransportPlay() {}
+    func apiTransportStop() {}
+    func apiTransportJump(section: String, immediate: Bool) {}
+    func apiTransportLoop(_ enabled: Bool) {}
+    func apiTransportVamp(_ enabled: Bool) {}
+    func apiTransportFade(seconds: Double?) {}
+    func apiTransportDemo() {}
+    func apiTransportImmediate(_ enabled: Bool) {}
 }
 
 public struct ControlResponse {
@@ -195,6 +213,30 @@ public final class ControlRouter {
             if method == "POST" && segments == ["v1", "stage", "message"] {
                 control.apiSetStageMessage(json["text"] as? String ?? "")
                 return .ok(["text": json["text"] as? String ?? ""])
+            }
+            if method == "GET" && segments == ["v1", "transport"] { return .ok(control.apiTransport()) }
+            if method == "POST" && segments == ["v1", "transport", "play"] { control.apiTransportPlay(); return .ok(control.apiTransport()) }
+            if method == "POST" && segments == ["v1", "transport", "stop"] { control.apiTransportStop(); return .ok(control.apiTransport()) }
+            if method == "POST" && segments == ["v1", "transport", "jump"] {
+                control.apiTransportJump(section: json["section"] as? String ?? "", immediate: json["immediate"] as? Bool ?? false)
+                return .ok(control.apiTransport())
+            }
+            if method == "POST" && segments == ["v1", "transport", "loop"] {
+                control.apiTransportLoop(json["enabled"] as? Bool ?? true)
+                return .ok(control.apiTransport())
+            }
+            if method == "POST" && segments == ["v1", "transport", "vamp"] {
+                control.apiTransportVamp(json["enabled"] as? Bool ?? true)
+                return .ok(control.apiTransport())
+            }
+            if method == "POST" && segments == ["v1", "transport", "fade"] {
+                control.apiTransportFade(seconds: doubleValue(json["seconds"]))
+                return .ok(control.apiTransport())
+            }
+            if method == "POST" && segments == ["v1", "transport", "demo"] { control.apiTransportDemo(); return .ok(control.apiTransport()) }
+            if method == "POST" && segments == ["v1", "transport", "immediate"] {
+                control.apiTransportImmediate(json["enabled"] as? Bool ?? true)
+                return .ok(control.apiTransport())
             }
             if method == "POST" && segments == ["v1", "auto-advance"] {
                 control.apiSetAutoAdvance(doubleValue(json["seconds"]) ?? 0)

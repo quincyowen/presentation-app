@@ -64,6 +64,13 @@ let tools: [[String: Any]] = [
     tool("show_scripture", "Look up a reference in an imported Bible", ["reference": stringSchema("For example jn 3 16-18")]),
     tool("sunday_lock", "Freeze or unfreeze setup changes", ["enabled": ["type": "boolean", "description": "True locks setup"]]),
     tool("checklist", "Pre-service checklist"),
+    tool("transport", "Multitrack playhead, section, and queued jump"),
+    tool("transport_play", "Start multitrack playback"),
+    tool("transport_stop", "Stop multitrack playback and return to the start"),
+    tool("transport_jump", "Queue or immediately jump to a section", ["section": stringSchema("Section name, such as Chorus"), "immediate": ["type": "boolean", "description": "Jump now instead of waiting for the bar"]]),
+    tool("transport_loop", "Loop the current section", ["enabled": ["type": "boolean", "description": "True loops"]]),
+    tool("transport_vamp", "Repeat the section until released", ["enabled": ["type": "boolean", "description": "True holds the vamp"]]),
+    tool("transport_fade", "Fade out", ["seconds": intSchema("Fade length in seconds")]),
 ]
 
 func tool(_ name: String, _ description: String, _ properties: [String: Any] = [:]) -> [String: Any] {
@@ -131,6 +138,17 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
         let enabled = arguments["enabled"]?.any as? Bool ?? true
         return callAPI(method: "POST", path: "/v1/sunday-lock", body: ["enabled": enabled])
     case "checklist": return callAPI(method: "GET", path: "/v1/checklist", body: nil)
+    case "transport": return callAPI(method: "GET", path: "/v1/transport", body: nil)
+    case "transport_play": return callAPI(method: "POST", path: "/v1/transport/play", body: [:])
+    case "transport_stop": return callAPI(method: "POST", path: "/v1/transport/stop", body: [:])
+    case "transport_jump":
+        return callAPI(method: "POST", path: "/v1/transport/jump", body: ["section": arguments["section"]?.any as? String ?? "", "immediate": arguments["immediate"]?.any as? Bool ?? false])
+    case "transport_loop":
+        return callAPI(method: "POST", path: "/v1/transport/loop", body: ["enabled": arguments["enabled"]?.any as? Bool ?? true])
+    case "transport_vamp":
+        return callAPI(method: "POST", path: "/v1/transport/vamp", body: ["enabled": arguments["enabled"]?.any as? Bool ?? true])
+    case "transport_fade":
+        return callAPI(method: "POST", path: "/v1/transport/fade", body: ["seconds": arguments["seconds"]?.any as? Double ?? 4])
     default: return "{\"error\":\"unknown tool\"}"
     }
 }

@@ -4,6 +4,9 @@ const actions = {
 	next: { name: 'Next slide', path: '/v1/next' },
 	previous: { name: 'Previous slide', path: '/v1/previous' },
 	clear_all: { name: 'Clear all', path: '/v1/clear' },
+	transport_play: { name: 'Play tracks', path: '/v1/transport/play' },
+	transport_stop: { name: 'Stop tracks', path: '/v1/transport/stop' },
+	transport_fade: { name: 'Fade out tracks', path: '/v1/transport/fade' },
 }
 
 class PresentationInstance extends InstanceBase {
@@ -25,6 +28,9 @@ class PresentationInstance extends InstanceBase {
 			{ variableId: 'live_section', name: 'Program section' },
 			{ variableId: 'live_index', name: 'Program slide index' },
 			{ variableId: 'slide_count', name: 'Slide count' },
+			{ variableId: 'track_section', name: 'Track section' },
+			{ variableId: 'track_queued', name: 'Queued section' },
+			{ variableId: 'track_playing', name: 'Tracks playing' },
 		])
 		this.startPoll()
 	}
@@ -91,6 +97,24 @@ class PresentationInstance extends InstanceBase {
 			options: [{ type: 'textinput', id: 'name', label: 'Preset name', default: 'Audience' }],
 			callback: async (event) => this.post('/v1/look', { name: event.options.name || 'Audience' }),
 		}
+		definitions.transport_jump = {
+			name: 'Jump to section',
+			options: [
+				{ type: 'textinput', id: 'section', label: 'Section', default: 'Chorus' },
+				{ type: 'checkbox', id: 'immediate', label: 'Jump now', default: false },
+			],
+			callback: async (event) => this.post('/v1/transport/jump', { section: event.options.section || '', immediate: Boolean(event.options.immediate) }),
+		}
+		definitions.transport_loop = {
+			name: 'Loop section',
+			options: [{ type: 'checkbox', id: 'enabled', label: 'Loop', default: true }],
+			callback: async (event) => this.post('/v1/transport/loop', { enabled: event.options.enabled !== false }),
+		}
+		definitions.transport_vamp = {
+			name: 'Vamp section',
+			options: [{ type: 'checkbox', id: 'enabled', label: 'Hold', default: true }],
+			callback: async (event) => this.post('/v1/transport/vamp', { enabled: event.options.enabled !== false }),
+		}
 		definitions.show_scripture = {
 			name: 'Show scripture',
 			options: [{ type: 'textinput', id: 'reference', label: 'Reference', default: 'jn 3 16-18' }],
@@ -107,6 +131,20 @@ class PresentationInstance extends InstanceBase {
 				defaultStyle: { color: 0xffffff, bgcolor: 0x226622 },
 				options: [],
 				callback: () => Boolean(this.getVariableValue('live_title')),
+			},
+			tracks_playing: {
+				type: 'boolean',
+				name: 'Tracks are playing',
+				defaultStyle: { color: 0xffffff, bgcolor: 0x884400 },
+				options: [],
+				callback: () => this.getVariableValue('track_playing') === 'yes',
+			},
+			section_queued: {
+				type: 'boolean',
+				name: 'A section jump is queued',
+				defaultStyle: { color: 0x111111, bgcolor: 0xffaa00 },
+				options: [],
+				callback: () => Boolean(this.getVariableValue('track_queued')),
 			},
 		}
 	}
@@ -125,16 +163,21 @@ class PresentationInstance extends InstanceBase {
 		this.pollInFlight = true
 		try {
 			const response = await fetch(`${this.baseURL()}/v1/live`)
+			const transportResponse = await fetch(`${this.baseURL()}/v1/transport`)
 			if (!response.ok) throw new Error(String(response.status))
 			const live = await response.json()
+			const transport = transportResponse.ok ? await transportResponse.json() : {}
 			if (generation !== this.pollGeneration) return
 			this.setVariableValues({
 				live_title: live.live?.title || '',
 				live_section: live.live?.section || '',
 				live_index: live.liveIndex ?? 0,
 				slide_count: live.slideCount ?? 0,
+				track_section: transport.section || '',
+				track_queued: transport.queued || '',
+				track_playing: transport.playing ? 'yes' : 'no',
 			})
-			this.checkFeedbacks('has_program')
+			this.checkFeedbacks('has_program', 'tracks_playing', 'section_queued')
 			this.updateStatus(InstanceStatus.Ok)
 		} catch {
 			if (generation === this.pollGeneration) this.updateStatus(InstanceStatus.ConnectionFailure)

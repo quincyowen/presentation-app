@@ -51,6 +51,8 @@ final class Engine: ObservableObject, ShowControl {
     @Published var cloudFolder = ""
     var planningCenterExpectedState = ""
     @Published var powerpointKeepsPictures = true
+    @Published var transport = TransportSnapshot()
+    let multitrack = MultitrackPlayer()
     var operatorReady = false
     let launchedAt = Date()
 
@@ -413,6 +415,11 @@ final class Engine: ObservableObject, ShowControl {
         stage.followDisplays()
         refreshStage()
         tickAutoAdvance()
+        multitrack.poll()
+        transport = multitrack.snapshot
+        if let section = multitrack.takePendingSection() {
+            followMultitrackSection(section)
+        }
         if frameToken % 20 == 0 {
             let pieces = outputs.map { output -> String in
                 let timing = snapshot.outputs[output.id]

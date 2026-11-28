@@ -12,6 +12,11 @@
   "Actions": [
     { "Name": "Next", "UUID": "com.quincyowen.presentation.next", "Icon": "icon", "Tooltip": "Next slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
     { "Name": "Previous", "UUID": "com.quincyowen.presentation.previous", "Icon": "icon", "Tooltip": "Previous slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Clear all", "UUID": "com.quincyowen.presentation.clear", "Icon": "icon", "Tooltip": "Clear all layers", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] }
+    { "Name": "Clear all", "UUID": "com.quincyowen.presentation.clear", "Icon": "icon", "Tooltip": "Clear all layers", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Play tracks", "UUID": "com.quincyowen.presentation.play", "Icon": "icon", "Tooltip": "Play the multitrack", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Stop tracks", "UUID": "com.quincyowen.presentation.stop", "Icon": "icon", "Tooltip": "Stop the multitrack", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Loop section", "UUID": "com.quincyowen.presentation.loop", "Icon": "icon", "Tooltip": "Loop the current section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Vamp", "UUID": "com.quincyowen.presentation.vamp", "Icon": "icon", "Tooltip": "Hold the current section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Fade out", "UUID": "com.quincyowen.presentation.fade", "Icon": "icon", "Tooltip": "Fade the tracks out", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] }
   ]
 }

@@ -16,11 +16,14 @@ struct OperatorView: View {
             Picker("Mode", selection: $mode) {
                 Text("Run").tag("Run")
                 Text("Build").tag("Build")
+                Text("Tracks").tag("Tracks")
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
             if mode == "Build" {
                 BuildView(engine: engine)
+            } else if mode == "Tracks" {
+                MultitrackView(engine: engine)
             } else {
             HStack(alignment: .top, spacing: 12) {
                 serviceList

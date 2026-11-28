@@ -284,6 +284,101 @@ final class ControlRouterTests: XCTestCase {
     }
 }
 
+final class MultitrackTests: XCTestCase {
+    func testQueuedJumpLandsOnTheBoundary() {
+        var session = makeSession(bpm: nil)
+        session.playing = true
+        session.sample = 48_000 - 100
+        session.queue(sectionID: "chorus", immediate: false)
+        XCTAssertEqual(session.queuedSectionName, "Chorus")
+        _ = session.render(frames: MultitrackSession.bufferFrames)
+        XCTAssertEqual(session.currentSectionName, "Chorus")
+        XCTAssertNil(session.queuedSectionID)
+        XCTAssertLessThanOrEqual(abs(session.sample - 96_000), Int64(MultitrackSession.bufferFrames))
+        XCTAssertLessThanOrEqual(abs(session.lastJumpError), Int64(MultitrackSession.bufferFrames))
+    }
+
+    func testQueuedJumpUsesTheNextBarWhenThereIsATempo() {
+        var session = makeSession(bpm: 120)
+        session.playing = true
+        session.sample = 1_000
+        session.queue(sectionID: "chorus", immediate: false)
+        let bar = session.barLength!
+        XCTAssertEqual(bar, 96_000)
+        var guardLoops = 0
+        while session.queuedSectionID != nil && guardLoops < 1_000 {
+            _ = session.render(frames: MultitrackSession.bufferFrames)
+            guardLoops += 1
+        }
+        XCTAssertEqual(session.currentSectionName, "Chorus")
+        XCTAssertLessThanOrEqual(abs(session.sample - 96_000), Int64(MultitrackSession.bufferFrames))
+        XCTAssertLessThanOrEqual(abs(session.lastJumpError), Int64(MultitrackSession.bufferFrames))
+    }
+
+    func testImmediateJumpDoesNotWait() {
+        var session = makeSession(bpm: 120)
+        session.playing = true
+        session.sample = 1_000
+        session.immediateJumps = true
+        session.queue(sectionID: "verse", immediate: true)
+        XCTAssertEqual(session.sample, 48_000)
+        XCTAssertEqual(session.currentSectionName, "Verse 1")
+        XCTAssertNil(session.queuedSectionID)
+    }
+
+    func testNoDriftAcrossTenMinutes() {
+        var session = makeSession(bpm: 120)
+        session.playing = true
+        let total = 10 * 60 * Int(session.sampleRate)
+        var rendered = 0
+        while rendered < total {
+            _ = session.render(frames: MultitrackSession.bufferFrames)
+            rendered += MultitrackSession.bufferFrames
+        }
+        let positions = session.tracks.map(\.readPosition)
+        XCTAssertEqual(Set(positions).count, 1)
+        XCTAssertEqual(positions[0], session.sample)
+        XCTAssertGreaterThanOrEqual(session.sample, Int64(total))
+    }
+
+    func testLoopRepeatsTheCurrentSection() {
+        var session = makeSession(bpm: nil)
+        session.playing = true
+        session.loopSection = true
+        session.sample = 48_000 - 10
+        _ = session.render(frames: MultitrackSession.bufferFrames)
+        XCTAssertLessThan(session.sample, 48_000)
+        XCTAssertEqual(session.currentSectionName, "Intro")
+    }
+
+    func testArrangementSectionsImportWhenPresent() {
+        let arrangement: [String: Any] = [
+            "sections": [
+                ["id": "a", "label": "Intro"],
+                ["id": "b", "label": "Verse 1", "start_seconds": 8],
+            ],
+        ]
+        let sections = MultitrackSession.importSections(from: arrangement, sampleRate: 48_000, length: 48_000 * 32)
+        XCTAssertEqual(sections.map(\.name), ["Intro", "Verse 1"])
+        XCTAssertEqual(sections[1].startSample, 384_000)
+    }
+
+    private func makeSession(bpm: Double?) -> MultitrackSession {
+        var session = MultitrackSession(sampleRate: 48_000, bpm: bpm, beatsPerBar: 4, length: 48_000 * 32)
+        session.sections = [
+            .init(id: "intro", name: "Intro", startSample: 0),
+            .init(id: "verse", name: "Verse 1", startSample: 48_000),
+            .init(id: "chorus", name: "Chorus", startSample: 96_000),
+        ]
+        session.tracks = [
+            .init(id: "click", name: "Click", role: "click", outputPair: 0, pcm: [Float](repeating: 0.2, count: 1_000)),
+            .init(id: "guide", name: "Guide", role: "guide", outputPair: 0, pcm: [Float](repeating: 0.1, count: 1_000)),
+            .init(id: "stem", name: "Pad", role: "stem", outputPair: 1, pcm: [Float](repeating: 0.3, count: 1_000)),
+        ]
+        return session
+    }
+}
+
 private final class FakeControl: ShowControl {
     var nextCount = 0
     var cleared: [String] = []
