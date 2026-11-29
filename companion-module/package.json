@@ -6,7 +6,8 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "check": "node --check src/main.js"
+    "check": "node --check src/main.js",
+    "test": "node --test \"test/*.test.js\""
   },
   "peerDependencies": {
     "@companion-module/base": "~1.12.0"
