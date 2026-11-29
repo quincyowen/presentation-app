@@ -1,5 +1,6 @@
 import { InstanceBase, InstanceStatus, runEntrypoint } from '@companion-module/base'
 import { liveInputRequest } from './live-input.js'
+import { buildPresets } from './presets.js'
 
 const actions = {
 	next: { name: 'Next slide', path: '/v1/next' },
@@ -25,6 +26,7 @@ class PresentationInstance extends InstanceBase {
 		this.updateStatus(InstanceStatus.Connecting)
 		this.setActionDefinitions(this.actionDefinitions())
 		this.setFeedbackDefinitions(this.feedbackDefinitions())
+		this.setPresetDefinitions(buildPresets())
 		this.setVariableDefinitions([
 			{ variableId: 'live_title', name: 'Program title' },
 			{ variableId: 'live_section', name: 'Program section' },
