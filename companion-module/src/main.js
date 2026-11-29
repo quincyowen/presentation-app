@@ -1,9 +1,11 @@
 import { InstanceBase, InstanceStatus, runEntrypoint } from '@companion-module/base'
+import { liveInputRequest } from './live-input.js'
 
 const actions = {
 	next: { name: 'Next slide', path: '/v1/next' },
 	previous: { name: 'Previous slide', path: '/v1/previous' },
 	clear_all: { name: 'Clear all', path: '/v1/clear' },
+	clear_to_logo: { name: 'Clear to logo', path: '/v1/clear-to-logo' },
 	transport_play: { name: 'Play tracks', path: '/v1/transport/play' },
 	transport_stop: { name: 'Stop tracks', path: '/v1/transport/stop' },
 	transport_fade: { name: 'Fade out tracks', path: '/v1/transport/fade' },
@@ -114,6 +116,32 @@ class PresentationInstance extends InstanceBase {
 			name: 'Vamp section',
 			options: [{ type: 'checkbox', id: 'enabled', label: 'Hold', default: true }],
 			callback: async (event) => this.post('/v1/transport/vamp', { enabled: event.options.enabled !== false }),
+		}
+		definitions.live_input = {
+			name: 'Live input: NDI address',
+			options: [
+				{ type: 'textinput', id: 'address', label: 'Address (IP or IP:port)', default: '' },
+				{
+					type: 'dropdown',
+					id: 'bandwidth',
+					label: 'Quality',
+					default: 'full',
+					choices: [
+						{ id: 'full', label: 'Full' },
+						{ id: 'low', label: 'Low (preview)' },
+					],
+				},
+			],
+			callback: async (event) => {
+				let request
+				try {
+					request = liveInputRequest({ address: event.options.address, bandwidth: event.options.bandwidth })
+				} catch (error) {
+					this.log('warn', error.message)
+					return
+				}
+				await this.post(request.path, request.body)
+			},
 		}
 		definitions.show_scripture = {
 			name: 'Show scripture',
