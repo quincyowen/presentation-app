@@ -27,6 +27,12 @@ import { transportJumpRequest } from './transport-jump.js'
 import { transportToggleRequest } from './transport-toggle.js'
 import { untilTimerRequest } from './until-timer.js'
 import { addItemRequest } from './add-item.js'
+import { audioDeviceChoices, audioDeviceRequest } from './audio-device.js'
+import { displaySummary } from './display-summary.js'
+import { liveText } from './live-text.js'
+import { previewVariables } from './preview-vars.js'
+import { transportFadeRequest } from './transport-fade.js'
+import { transportExtraVariables } from './transport-vars.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -38,7 +44,6 @@ const simpleActions = {
 	load_demo: { name: 'Load the demo service', request: loadDemoService },
 	transport_play: { name: 'Play tracks', request: () => post('/v1/transport/play') },
 	transport_stop: { name: 'Stop tracks', request: () => post('/v1/transport/stop') },
-	transport_fade: { name: 'Fade out tracks', request: () => post('/v1/transport/fade') },
 }
 
 const BASE_VARIABLES = [
@@ -56,6 +61,16 @@ const BASE_VARIABLES = [
 	{ variableId: 'checklist_passed', name: 'Checklist items passing' },
 	{ variableId: 'checklist_total', name: 'Checklist items' },
 	{ variableId: 'checklist_failing', name: 'Checklist items failing' },
+	{ variableId: 'preview_title', name: 'Preview title' },
+	{ variableId: 'preview_section', name: 'Preview section' },
+	{ variableId: 'slides_left', name: 'Slides left after program' },
+	{ variableId: 'live_text', name: 'Program lyrics on one line' },
+	{ variableId: 'track_loop', name: 'Track loop (on/off)' },
+	{ variableId: 'track_vamp', name: 'Track vamp (on/off)' },
+	{ variableId: 'track_immediate', name: 'Immediate jumps (on/off)' },
+	{ variableId: 'track_time', name: 'Track time (M:SS)' },
+	{ variableId: 'display_count', name: 'Connected displays' },
+	{ variableId: 'displays', name: 'Display names and sizes' },
 ]
 
 const CHECKLIST_EVERY = 5
@@ -78,6 +93,8 @@ class PresentationInstance extends InstanceBase {
 		this.checklist = checklistSummary(null)
 		this.cues = []
 		this.workspaces = []
+		this.audioDevices = []
+		this.displays = displaySummary(null)
 	}
 
 	async init(config) {
@@ -92,9 +109,10 @@ class PresentationInstance extends InstanceBase {
 	}
 
 	async loadChoices() {
-		const [cues, workspaces] = await Promise.all(['/v1/cues', '/v1/workspaces'].map((path) => this.getJSON(path).catch(() => null)))
+		const [cues, workspaces, devices] = await Promise.all(['/v1/cues', '/v1/workspaces', '/v1/audio/devices'].map((path) => this.getJSON(path).catch(() => null)))
 		this.cues = cueChoices(cues)
 		this.workspaces = workspaceChoices(workspaces)
+		this.audioDevices = audioDeviceChoices(devices)
 		this.setActionDefinitions(this.actionDefinitions())
 	}
 
@@ -204,6 +222,8 @@ class PresentationInstance extends InstanceBase {
 			textOption('id', 'Item id'),
 			{ type: 'dropdown', id: 'direction', label: 'Direction', default: -1, choices: [{ id: -1, label: 'Up' }, { id: 1, label: 'Down' }] },
 		], (o) => moveItemRequest(o.id, o.direction))
+		define('transport_fade', 'Fade out tracks', [textOption('seconds', 'Seconds (blank = app default)')], (o) => transportFadeRequest(o.seconds))
+		define('audio_device', 'Audio output device', [{ type: 'dropdown', id: 'device', label: 'Device', default: this.audioDevices[0]?.id ?? '', choices: this.audioDevices, allowCustom: true }], (o) => audioDeviceRequest(o.device))
 		define('add_item', 'Add plan item', [
 			textOption('title', 'Title', 'Announcement'),
 			{ type: 'dropdown', id: 'type', label: 'Type', default: 'announcement', choices: ['song', 'scripture', 'sermon', 'announcement', 'header', 'media', 'other'].map((id) => ({ id, label: id })) },
@@ -248,6 +268,13 @@ class PresentationInstance extends InstanceBase {
 				options: [],
 				callback: () => Boolean(this.getVariableValue('track_queued')),
 			},
+			transport_flag: {
+				type: 'boolean',
+				name: 'Track loop, vamp or immediate is on',
+				defaultStyle: { color: 0x111111, bgcolor: 0xffaa00 },
+				options: [{ type: 'dropdown', id: 'flag', label: 'Mode', default: 'track_loop', choices: [{ id: 'track_loop', label: 'Loop' }, { id: 'track_vamp', label: 'Vamp' }, { id: 'track_immediate', label: 'Immediate' }] }],
+				callback: (feedback) => this.getVariableValue(feedback.options.flag) === 'on',
+			},
 			checklist_ok: {
 				type: 'boolean',
 				name: 'Checklist is all clear',
@@ -281,9 +308,13 @@ class PresentationInstance extends InstanceBase {
 			const [transport, outputs, timers] = await Promise.all(
 				['/v1/transport', '/v1/outputs', '/v1/timers'].map((path) => this.getJSON(path).catch(() => null))
 			)
-			const checklist = this.ticks++ % CHECKLIST_EVERY === 0 ? await this.getJSON('/v1/checklist').catch(() => null) : undefined
+			const slow = this.ticks++ % CHECKLIST_EVERY === 0
+			const [checklist, displays] = slow ? await Promise.all(['/v1/checklist', '/v1/displays'].map((path) => this.getJSON(path).catch(() => null))) : [undefined, undefined]
 			if (generation !== this.pollGeneration) return
-			if (checklist !== undefined) this.checklist = checklistSummary(checklist)
+			if (slow) {
+				this.checklist = checklistSummary(checklist)
+				this.displays = displaySummary(displays)
+			}
 			this.liveState = parseLive(live)
 			this.dropped = totalDropped(outputs)
 			const timerValues = timerVariables(timers)
@@ -300,9 +331,14 @@ class PresentationInstance extends InstanceBase {
 				checklist_passed: this.checklist.passed,
 				checklist_total: this.checklist.total,
 				checklist_failing: this.checklist.failing.join(', '),
+				...previewVariables(live),
+				live_text: liveText(live),
+				...transportExtraVariables(transport),
+				display_count: this.displays.count,
+				displays: this.displays.label,
 				...timerValues,
 			})
-			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued', 'checklist_ok')
+			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued', 'transport_flag', 'checklist_ok')
 			this.updateStatus(InstanceStatus.Ok)
 		} catch {
 			if (generation === this.pollGeneration) this.updateStatus(InstanceStatus.ConnectionFailure)
