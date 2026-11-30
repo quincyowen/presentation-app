@@ -1,3 +1,10 @@
 export function scriptureRequest(reference) {
-	return undefined
+    if (reference == null) {
+        return null;
+    }
+    reference = String(reference).trim();
+    if (reference === '') {
+        return null;
+    }
+    return { method: 'POST', path: '/v1/scripture', body: { reference } };
 }
