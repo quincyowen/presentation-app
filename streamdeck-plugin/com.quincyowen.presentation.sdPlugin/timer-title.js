@@ -1,18 +1,19 @@
 function timerTitle(json, name) {
-    if (!json || !Array.isArray(json.timers)) {
-        return '--:--';
-    }
+	if (!json || !Array.isArray(json.timers)) {
+		return '--:--';
+	}
 
-    for (let timer of json.timers) {
-        if (timer && timer.name.trim().toLowerCase() === name.trim().toLowerCase()) {
-            let text = timer.text || '';
-            if (timer.overrun === true) {
-                text = '+' + text.replace(/^-/, '');
-            }
-            return text;
-        }
-    }
+	const wanted = String(name ?? '').trim().toLowerCase();
+	for (const timer of json.timers) {
+		if (timer && String(timer.name ?? '').trim().toLowerCase() === wanted) {
+			let text = String(timer.text ?? '');
+			if (timer.overrun === true) {
+				text = '+' + text.replace(/^-/, '');
+			}
+			return text;
+		}
+	}
 
-    return '--:--';
+	return '--:--';
 }
 module.exports = { timerTitle }

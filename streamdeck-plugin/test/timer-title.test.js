@@ -16,3 +16,8 @@ test('missing timers show dashes', () => {
 	assert.equal(timerTitle(null, 'Sermon'), '--:--')
 	assert.equal(timerTitle({ timers: [null, { name: 'Sermon' }] }, 'Sermon'), '')
 })
+
+test('timers without a name are skipped and text is a string', () => {
+	assert.equal(timerTitle({ timers: [{ text: '1:00' }, { name: 'Sermon', text: 90 }] }, 'Sermon'), '90')
+	assert.equal(timerTitle({ timers: [{ name: 'Sermon', text: '1:00' }] }, undefined), '--:--')
+})
