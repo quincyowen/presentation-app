@@ -26,6 +26,7 @@ import { sundayLockRequest } from './sunday-lock.js'
 import { transportJumpRequest } from './transport-jump.js'
 import { transportToggleRequest } from './transport-toggle.js'
 import { untilTimerRequest } from './until-timer.js'
+import { addItemRequest } from './add-item.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -203,6 +204,10 @@ class PresentationInstance extends InstanceBase {
 			textOption('id', 'Item id'),
 			{ type: 'dropdown', id: 'direction', label: 'Direction', default: -1, choices: [{ id: -1, label: 'Up' }, { id: 1, label: 'Down' }] },
 		], (o) => moveItemRequest(o.id, o.direction))
+		define('add_item', 'Add plan item', [
+			textOption('title', 'Title', 'Announcement'),
+			{ type: 'dropdown', id: 'type', label: 'Type', default: 'announcement', choices: ['song', 'scripture', 'sermon', 'announcement', 'header', 'media', 'other'].map((id) => ({ id, label: id })) },
+		], (o) => addItemRequest(o.title, o.type))
 		return definitions
 	}
 
