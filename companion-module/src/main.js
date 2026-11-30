@@ -1,16 +1,51 @@
 import { InstanceBase, InstanceStatus, runEntrypoint } from '@companion-module/base'
 import { liveInputRequest } from './live-input.js'
 import { buildPresets } from './presets.js'
+import { baseURL } from './config.js'
+import { parseLive, isLayerCleared } from './live-state.js'
+import { variableValues } from './variables.js'
+import { clearLayerPath, layerChoices } from './layers.js'
+import { clearToLogo, loadDemoService, stageMessage, startTimer, clearTimer, autoAdvance } from './requests.js'
+import { transitionRequest } from './transition.js'
+import { timerVariables } from './timer-vars.js'
+import { maskRequest } from './mask.js'
+import { goToSlideRequest, goToItemRequest } from './go.js'
+import { layerTextRequest } from './text-request.js'
+import { lookRequest, propRequest } from './look-prop.js'
+import { switchWorkspaceRequest } from './workspace-request.js'
+import { totalDropped, droppingOutputs } from './output-health.js'
+import { layerColorRequest } from './color-request.js'
 
-const actions = {
-	next: { name: 'Next slide', path: '/v1/next' },
-	previous: { name: 'Previous slide', path: '/v1/previous' },
-	clear_all: { name: 'Clear all', path: '/v1/clear' },
-	clear_to_logo: { name: 'Clear to logo', path: '/v1/clear-to-logo' },
-	transport_play: { name: 'Play tracks', path: '/v1/transport/play' },
-	transport_stop: { name: 'Stop tracks', path: '/v1/transport/stop' },
-	transport_fade: { name: 'Fade out tracks', path: '/v1/transport/fade' },
+const post = (path) => ({ method: 'POST', path, body: {} })
+
+const simpleActions = {
+	next: { name: 'Next slide', request: () => post('/v1/next') },
+	previous: { name: 'Previous slide', request: () => post('/v1/previous') },
+	clear_all: { name: 'Clear all', request: () => post('/v1/clear') },
+	clear_to_logo: { name: 'Clear to logo', request: clearToLogo },
+	load_demo: { name: 'Load the demo service', request: loadDemoService },
+	transport_play: { name: 'Play tracks', request: () => post('/v1/transport/play') },
+	transport_stop: { name: 'Stop tracks', request: () => post('/v1/transport/stop') },
+	transport_fade: { name: 'Fade out tracks', request: () => post('/v1/transport/fade') },
 }
+
+const BASE_VARIABLES = [
+	{ variableId: 'live_title', name: 'Program title' },
+	{ variableId: 'live_section', name: 'Program section' },
+	{ variableId: 'live_index', name: 'Program slide index' },
+	{ variableId: 'preview_index', name: 'Preview slide index' },
+	{ variableId: 'slide_count', name: 'Slide count' },
+	{ variableId: 'service', name: 'Service title' },
+	{ variableId: 'track_section', name: 'Track section' },
+	{ variableId: 'track_queued', name: 'Queued section' },
+	{ variableId: 'track_playing', name: 'Tracks playing' },
+	{ variableId: 'dropped_frames', name: 'Dropped output frames' },
+	{ variableId: 'dropping_outputs', name: 'Outputs dropping frames' },
+]
+
+const textOption = (id, label, fallback = '') => ({ type: 'textinput', id, label, default: fallback })
+const numberOption = (id, label, fallback, min, max, step = 1) => ({ type: 'number', id, label, default: fallback, min, max, step })
+const checkboxOption = (id, label, fallback) => ({ type: 'checkbox', id, label, default: fallback })
 
 class PresentationInstance extends InstanceBase {
 	constructor(internal) {
@@ -19,6 +54,9 @@ class PresentationInstance extends InstanceBase {
 		this.pollTimer = null
 		this.pollGeneration = 0
 		this.pollInFlight = false
+		this.liveState = parseLive(null)
+		this.dropped = 0
+		this.timerIds = ''
 	}
 
 	async init(config) {
@@ -27,15 +65,7 @@ class PresentationInstance extends InstanceBase {
 		this.setActionDefinitions(this.actionDefinitions())
 		this.setFeedbackDefinitions(this.feedbackDefinitions())
 		this.setPresetDefinitions(buildPresets())
-		this.setVariableDefinitions([
-			{ variableId: 'live_title', name: 'Program title' },
-			{ variableId: 'live_section', name: 'Program section' },
-			{ variableId: 'live_index', name: 'Program slide index' },
-			{ variableId: 'slide_count', name: 'Slide count' },
-			{ variableId: 'track_section', name: 'Track section' },
-			{ variableId: 'track_queued', name: 'Queued section' },
-			{ variableId: 'track_playing', name: 'Tracks playing' },
-		])
+		this.setVariableDefinitions(BASE_VARIABLES)
 		this.startPoll()
 	}
 
@@ -56,100 +86,74 @@ class PresentationInstance extends InstanceBase {
 	}
 
 	baseURL() {
-		return `http://${this.config.host}:${this.config.port}`
+		return baseURL(this.config)
 	}
 
 	actionDefinitions() {
 		const definitions = {}
-		for (const [id, action] of Object.entries(actions)) {
+		for (const [id, action] of Object.entries(simpleActions)) {
+			definitions[id] = { name: action.name, options: [], callback: async () => this.send(action.request()) }
+		}
+		const define = (id, name, options, build) => {
 			definitions[id] = {
-				name: action.name,
-				options: [],
-				callback: async () => this.post(action.path, {}),
+				name,
+				options,
+				callback: async (event) => {
+					let request
+					try {
+						request = build(event.options)
+					} catch (error) {
+						this.log('warn', `${name}: ${error.message}`)
+						return
+					}
+					if (request) await this.send(request)
+					else this.log('warn', `${name}: nothing to send for these options`)
+				},
 			}
 		}
-		definitions.go_to_slide = {
-			name: 'Go to slide',
-			options: [{ type: 'number', id: 'slide', label: 'Slide index', default: 0, min: 0, max: 999 }],
-			callback: async (event) => this.post('/v1/go', { slide: Number(event.options.slide || 0) }),
-		}
-		definitions.go_to_item = {
-			name: 'Go to plan item',
-			options: [{ type: 'number', id: 'item', label: 'Item index', default: 0, min: 0, max: 999 }],
-			callback: async (event) => this.post(`/v1/items/${Number(event.options.item || 0)}/go`, {}),
-		}
-		definitions.clear_layer = {
-			name: 'Clear layer',
-			options: [
-				{
-					type: 'dropdown',
-					id: 'layer',
-					label: 'Layer',
-					default: 'slide',
-					choices: ['screenColor', 'background', 'liveInput', 'slide', 'announcements', 'overlay', 'lowerThird', 'messages', 'mask', 'audio'].map((id) => ({ id, label: id })),
-				},
-			],
-			callback: async (event) => {
-				const allowed = ['screenColor', 'background', 'liveInput', 'slide', 'announcements', 'overlay', 'lowerThird', 'messages', 'mask', 'audio']
-				const layer = String(event.options.layer || '')
-				if (!allowed.includes(layer)) return
-				await this.post(`/v1/layers/${layer}/clear`, {})
-			},
-		}
-		definitions.pick_look = {
-			name: 'Pick Look',
-			options: [{ type: 'textinput', id: 'name', label: 'Preset name', default: 'Audience' }],
-			callback: async (event) => this.post('/v1/look', { name: event.options.name || 'Audience' }),
-		}
-		definitions.transport_jump = {
-			name: 'Jump to section',
-			options: [
-				{ type: 'textinput', id: 'section', label: 'Section', default: 'Chorus' },
-				{ type: 'checkbox', id: 'immediate', label: 'Jump now', default: false },
-			],
-			callback: async (event) => this.post('/v1/transport/jump', { section: event.options.section || '', immediate: Boolean(event.options.immediate) }),
-		}
-		definitions.transport_loop = {
-			name: 'Loop section',
-			options: [{ type: 'checkbox', id: 'enabled', label: 'Loop', default: true }],
-			callback: async (event) => this.post('/v1/transport/loop', { enabled: event.options.enabled !== false }),
-		}
-		definitions.transport_vamp = {
-			name: 'Vamp section',
-			options: [{ type: 'checkbox', id: 'enabled', label: 'Hold', default: true }],
-			callback: async (event) => this.post('/v1/transport/vamp', { enabled: event.options.enabled !== false }),
-		}
-		definitions.live_input = {
-			name: 'Live input: NDI address',
-			options: [
-				{ type: 'textinput', id: 'address', label: 'Address (IP or IP:port)', default: '' },
-				{
-					type: 'dropdown',
-					id: 'bandwidth',
-					label: 'Quality',
-					default: 'full',
-					choices: [
-						{ id: 'full', label: 'Full' },
-						{ id: 'low', label: 'Low (preview)' },
-					],
-				},
-			],
-			callback: async (event) => {
-				let request
-				try {
-					request = liveInputRequest({ address: event.options.address, bandwidth: event.options.bandwidth })
-				} catch (error) {
-					this.log('warn', error.message)
-					return
-				}
-				await this.post(request.path, request.body)
-			},
-		}
-		definitions.show_scripture = {
-			name: 'Show scripture',
-			options: [{ type: 'textinput', id: 'reference', label: 'Reference', default: 'jn 3 16-18' }],
-			callback: async (event) => this.post('/v1/scripture', { reference: event.options.reference || '' }),
-		}
+		const layerDropdown = { type: 'dropdown', id: 'layer', label: 'Layer', default: 'slide', choices: layerChoices() }
+
+		define('go_to_slide', 'Go to slide', [numberOption('slide', 'Slide index', 0, 0, 9999)], (o) => goToSlideRequest(o.slide))
+		define('go_to_item', 'Go to plan item', [numberOption('item', 'Item index', 0, 0, 9999)], (o) => goToItemRequest(o.item))
+		define('clear_layer', 'Clear layer', [layerDropdown], (o) => {
+			const path = clearLayerPath(o.layer)
+			return path ? post(path) : null
+		})
+		define('set_transition', 'Set layer transition', [
+			layerDropdown,
+			{ type: 'dropdown', id: 'kind', label: 'Transition', default: 'dissolve', choices: ['cut', 'dissolve', 'wipe'].map((id) => ({ id, label: id })) },
+			numberOption('duration', 'Seconds', 0.5, 0, 10, 0.1),
+		], (o) => transitionRequest(o.layer, o.kind, o.duration))
+		define('layer_text', 'Set layer text', [
+			{ type: 'dropdown', id: 'layer', label: 'Layer', default: 'announcements', choices: ['announcements', 'overlay', 'messages'].map((id) => ({ id, label: id })) },
+			textOption('text', 'Text'),
+		], (o) => layerTextRequest(o.layer, o.text))
+		define('layer_color', 'Set layer color', [
+			{ type: 'dropdown', id: 'layer', label: 'Layer', default: 'screenColor', choices: ['screenColor', 'background'].map((id) => ({ id, label: id })) },
+			numberOption('r', 'Red (0-255)', 0, 0, 255),
+			numberOption('g', 'Green (0-255)', 0, 0, 255),
+			numberOption('b', 'Blue (0-255)', 0, 0, 255),
+		], (o) => layerColorRequest(o.layer, o.r, o.g, o.b))
+		define('mask', 'Edge mask', [checkboxOption('enabled', 'On', true), numberOption('inset', 'Inset (0-0.45)', 0.08, 0, 0.45, 0.01)], (o) => maskRequest(o.enabled !== false, o.inset))
+		define('pick_look', 'Pick Look', [textOption('name', 'Look name', 'Audience')], (o) => lookRequest(o.name))
+		define('show_prop', 'Show Prop', [textOption('name', 'Prop name')], (o) => propRequest(o.name))
+		define('switch_workspace', 'Switch workspace', [textOption('slug', 'Workspace id', 'sunday-services')], (o) => switchWorkspaceRequest(o.slug))
+		define('stage_message', 'Stage message', [textOption('text', 'Message')], (o) => stageMessage(o.text))
+		define('start_timer', 'Start timer', [
+			textOption('name', 'Timer name', 'Sermon'),
+			{ type: 'dropdown', id: 'mode', label: 'Mode', default: 'countdown', choices: [{ id: 'countdown', label: 'Count down' }, { id: 'elapsed', label: 'Count up' }] },
+			numberOption('seconds', 'Seconds', 1800, 0, 86400),
+		], (o) => startTimer(o))
+		define('clear_timer', 'Clear timer', [textOption('name', 'Timer name', 'Sermon')], (o) => clearTimer(o.name))
+		define('auto_advance', 'Auto-advance slides', [numberOption('seconds', 'Seconds (0 = off)', 0, 0, 600, 0.5)], (o) => autoAdvance(o.seconds))
+		define('live_input', 'Live input: NDI address', [
+			textOption('address', 'Address (IP or IP:port)'),
+			{ type: 'dropdown', id: 'bandwidth', label: 'Quality', default: 'full', choices: [{ id: 'full', label: 'Full' }, { id: 'low', label: 'Low (preview)' }] },
+		], (o) => liveInputRequest({ address: o.address, bandwidth: o.bandwidth }))
+		define('show_scripture', 'Show scripture', [textOption('reference', 'Reference', 'jn 3 16-18')], (o) => ({ method: 'POST', path: '/v1/scripture', body: { reference: o.reference || '' } }))
+		define('transport_jump', 'Jump to section', [textOption('section', 'Section', 'Chorus'), checkboxOption('immediate', 'Jump now', false)], (o) => ({ method: 'POST', path: '/v1/transport/jump', body: { section: o.section || '', immediate: Boolean(o.immediate) } }))
+		define('transport_loop', 'Loop section', [checkboxOption('enabled', 'Loop', true)], (o) => ({ method: 'POST', path: '/v1/transport/loop', body: { enabled: o.enabled !== false } }))
+		define('transport_vamp', 'Vamp section', [checkboxOption('enabled', 'Hold', true)], (o) => ({ method: 'POST', path: '/v1/transport/vamp', body: { enabled: o.enabled !== false } }))
 		return definitions
 	}
 
@@ -160,7 +164,21 @@ class PresentationInstance extends InstanceBase {
 				name: 'Program has a title',
 				defaultStyle: { color: 0xffffff, bgcolor: 0x226622 },
 				options: [],
-				callback: () => Boolean(this.getVariableValue('live_title')),
+				callback: () => Boolean(this.liveState.title),
+			},
+			layer_cleared: {
+				type: 'boolean',
+				name: 'Layer is cleared',
+				defaultStyle: { color: 0xffffff, bgcolor: 0x444444 },
+				options: [{ type: 'dropdown', id: 'layer', label: 'Layer', default: 'slide', choices: layerChoices() }],
+				callback: (feedback) => isLayerCleared(this.liveState, feedback.options.layer),
+			},
+			frames_dropping: {
+				type: 'boolean',
+				name: 'Outputs are dropping frames',
+				defaultStyle: { color: 0xffffff, bgcolor: 0xaa0000 },
+				options: [],
+				callback: () => this.dropped > 0,
 			},
 			tracks_playing: {
 				type: 'boolean',
@@ -187,27 +205,38 @@ class PresentationInstance extends InstanceBase {
 		this.pollTimer = setInterval(tick, 1000)
 	}
 
+	async getJSON(path) {
+		const response = await fetch(`${this.baseURL()}${path}`)
+		if (!response.ok) throw new Error(String(response.status))
+		return response.json()
+	}
+
 	async tick() {
 		const generation = this.pollGeneration
 		if (this.pollInFlight) return
 		this.pollInFlight = true
 		try {
-			const response = await fetch(`${this.baseURL()}/v1/live`)
-			const transportResponse = await fetch(`${this.baseURL()}/v1/transport`)
-			if (!response.ok) throw new Error(String(response.status))
-			const live = await response.json()
-			const transport = transportResponse.ok ? await transportResponse.json() : {}
+			const live = await this.getJSON('/v1/live')
+			const [transport, outputs, timers] = await Promise.all(
+				['/v1/transport', '/v1/outputs', '/v1/timers'].map((path) => this.getJSON(path).catch(() => null))
+			)
 			if (generation !== this.pollGeneration) return
+			this.liveState = parseLive(live)
+			this.dropped = totalDropped(outputs)
+			const timerValues = timerVariables(timers)
+			const timerIds = Object.keys(timerValues).join(',')
+			if (timerIds !== this.timerIds) {
+				this.timerIds = timerIds
+				const timerDefinitions = Object.keys(timerValues).map((variableId) => ({ variableId, name: variableId.replace(/_/g, ' ') }))
+				this.setVariableDefinitions([...BASE_VARIABLES, ...timerDefinitions])
+			}
 			this.setVariableValues({
-				live_title: live.live?.title || '',
-				live_section: live.live?.section || '',
-				live_index: live.liveIndex ?? 0,
-				slide_count: live.slideCount ?? 0,
-				track_section: transport.section || '',
-				track_queued: transport.queued || '',
-				track_playing: transport.playing ? 'yes' : 'no',
+				...variableValues(live, transport),
+				dropped_frames: this.dropped,
+				dropping_outputs: droppingOutputs(outputs).join(', '),
+				...timerValues,
 			})
-			this.checkFeedbacks('has_program', 'tracks_playing', 'section_queued')
+			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued')
 			this.updateStatus(InstanceStatus.Ok)
 		} catch {
 			if (generation === this.pollGeneration) this.updateStatus(InstanceStatus.ConnectionFailure)
@@ -217,13 +246,11 @@ class PresentationInstance extends InstanceBase {
 		}
 	}
 
-	async post(path, body) {
+	async send(request) {
 		try {
-			const response = await fetch(`${this.baseURL()}${path}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body ?? {}),
-			})
+			const options = { method: request.method || 'POST', headers: { 'Content-Type': 'application/json' } }
+			if (options.method !== 'GET' && options.method !== 'DELETE') options.body = JSON.stringify(request.body ?? {})
+			const response = await fetch(`${this.baseURL()}${request.path}`, options)
 			if (!response.ok) this.updateStatus(InstanceStatus.ConnectionFailure)
 		} catch {
 			this.updateStatus(InstanceStatus.ConnectionFailure)
