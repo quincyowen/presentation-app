@@ -14,6 +14,8 @@
     { "Name": "Previous", "UUID": "com.quincyowen.presentation.previous", "Icon": "icon", "Tooltip": "Previous slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
     { "Name": "Clear all", "UUID": "com.quincyowen.presentation.clear", "Icon": "icon", "Tooltip": "Clear all layers", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
     { "Name": "Logo", "UUID": "com.quincyowen.presentation.logo", "Icon": "icon", "Tooltip": "Clear to the logo", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Go to slide", "UUID": "com.quincyowen.presentation.go", "Icon": "icon", "Tooltip": "Jump to the slide set in the key settings", "PropertyInspectorPath": "go-pi.html", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
+    { "Name": "Slide", "UUID": "com.quincyowen.presentation.status", "Icon": "icon", "Tooltip": "Shows the live slide number and section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
     { "Name": "Play tracks", "UUID": "com.quincyowen.presentation.play", "Icon": "icon", "Tooltip": "Play the multitrack", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
     { "Name": "Stop tracks", "UUID": "com.quincyowen.presentation.stop", "Icon": "icon", "Tooltip": "Stop the multitrack", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
     { "Name": "Loop section", "UUID": "com.quincyowen.presentation.loop", "Icon": "icon", "Tooltip": "Loop the current section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },

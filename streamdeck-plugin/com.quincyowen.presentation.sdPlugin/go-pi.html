@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Go to slide</title></head>
+<body style="font-family: -apple-system, sans-serif; color: #ddd; background: #2d2d2d;">
+	<label>Slide index <input id="slide" type="number" min="0" max="9999" value="0"></label>
+	<script>
+		let socket, context
+		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+			context = uuid
+			const settings = (JSON.parse(actionInfo).payload || {}).settings || {}
+			const input = document.getElementById('slide')
+			input.value = Number.isFinite(Number(settings.slide)) ? Number(settings.slide) : 0
+			socket = new WebSocket(`ws://127.0.0.1:${port}`)
+			socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }))
+			input.addEventListener('change', () => {
+				socket.send(JSON.stringify({ event: 'setSettings', context, payload: { slide: Number(input.value) || 0 } }))
+			})
+		}
+	</script>
+</body>
+</html>
