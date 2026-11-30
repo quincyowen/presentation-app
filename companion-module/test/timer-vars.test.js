@@ -28,3 +28,7 @@ test('bad input gives an empty object and nameless timers are skipped', () => {
 	assert.deepEqual(timerVariables({ timers: 'x' }), {})
 	assert.deepEqual(timerVariables({ timers: [{ name: '!!!', text: '1:00' }, null, { name: 'A' }] }), { timer_a: '', timer_a_overrun: 'no' })
 })
+
+test('timers without a name are skipped', () => {
+	assert.deepEqual(timerVariables({ timers: [{ text: '1:00' }, { name: 5, text: '2:00' }] }), { timer_5: '2:00', timer_5_overrun: 'no' })
+})

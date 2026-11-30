@@ -13,3 +13,9 @@ test('propRequest', () => {
 	assert.equal(propRequest('   '), null)
 	assert.equal(propRequest(null), null)
 })
+
+test('blank or non-string names', () => {
+	assert.equal(lookRequest('   ').body.name, 'Audience')
+	assert.equal(lookRequest(7).body.name, '7')
+	assert.equal(propRequest(7).body.name, '7')
+})

@@ -21,3 +21,7 @@ test('droppingOutputs', () => {
 	assert.deepEqual(droppingOutputs(undefined), [])
 	assert.deepEqual(droppingOutputs({ outputs: [null, { dropped: 1 }] }), [''])
 })
+
+test('null outputs are skipped in the total', () => {
+	assert.equal(totalDropped({ outputs: [null, { dropped: 4 }] }), 4)
+})

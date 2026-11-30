@@ -1,6 +1,5 @@
 import Foundation
 
-// Stub for the PC worker: replace the bodies of parse and display. The API is final.
 public struct NDIAddress: Equatable {
     public var host: String
     public var port: Int?
