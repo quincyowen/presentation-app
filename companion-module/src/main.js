@@ -40,6 +40,9 @@ import { sourceChoices } from './source-choices.js'
 import { outputPresetRequest } from './preset-request.js'
 import { inputSourceRequest } from './input-source-request.js'
 import { hexColorRequest } from './hex-color-request.js'
+import { cameraInputRequest } from './camera-input-request.js'
+import { deleteItemRequest } from './delete-item-request.js'
+import { planningSyncRequest } from './planning-sync-request.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -222,6 +225,7 @@ class PresentationInstance extends InstanceBase {
 			{ type: 'dropdown', id: 'source', label: 'Source', default: this.sources[0]?.id ?? '', choices: this.sources, allowCustom: true },
 			{ type: 'dropdown', id: 'bandwidth', label: 'Quality', default: 'full', choices: [{ id: 'full', label: 'Full' }, { id: 'low', label: 'Low (preview)' }] },
 		], (o) => inputSourceRequest(o.source, o.bandwidth))
+		define('live_camera', 'Live input: camera', [textOption('device', 'Camera device id'), textOption('name', 'Label (optional)')], (o) => cameraInputRequest(o.device, o.name))
 		define('show_scripture', 'Show scripture', [textOption('reference', 'Reference', 'jn 3 16-18')], (o) => scriptureRequest(o.reference))
 		define('show_message', 'Show message template', [
 			textOption('template', 'Template', 'Parent of {child}, please come to the nursery'),
@@ -256,6 +260,8 @@ class PresentationInstance extends InstanceBase {
 			textOption('title', 'Title', 'Announcement'),
 			{ type: 'dropdown', id: 'type', label: 'Type', default: 'announcement', choices: ['song', 'scripture', 'sermon', 'announcement', 'header', 'media', 'other'].map((id) => ({ id, label: id })) },
 		], (o) => addItemRequest(o.title, o.type))
+		define('delete_item', 'Delete plan item', [textOption('id', 'Item id')], (o) => deleteItemRequest(o.id))
+		define('planning_sync', 'Sync plan from planning app', [textOption('url', 'Plan link (https://...)')], (o) => planningSyncRequest(o.url))
 		return definitions
 	}
 
