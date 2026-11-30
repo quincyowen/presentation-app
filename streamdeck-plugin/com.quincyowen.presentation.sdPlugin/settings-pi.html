@@ -2,39 +2,51 @@
 <html>
 <head><meta charset="utf-8"><title>Key settings</title></head>
 <body style="font-family: -apple-system, sans-serif; color: #ddd; background: #2d2d2d;">
-	<label id="label"></label>
-	<div id="field"></div>
+	<div id="fields"></div>
 	<script>
 		const LAYERS = ['screenColor', 'background', 'liveInput', 'slide', 'announcements', 'overlay', 'lowerThird', 'messages', 'mask', 'audio']
+		const P = 'com.quincyowen.presentation.'
 		const FIELDS = {
-			'com.quincyowen.presentation.clearlayer': { key: 'layer', label: 'Layer', choices: LAYERS, fallback: 'slide' },
-			'com.quincyowen.presentation.stagemessage': { key: 'text', label: 'Message (up to 140 characters)', fallback: '' },
-			'com.quincyowen.presentation.look': { key: 'look', label: 'Look name', fallback: 'Audience' },
-			'com.quincyowen.presentation.cue': { key: 'cue', label: 'Cue id', choices: ['clear-all', 'clear-lyrics', 'clear-lower-third', 'blackout'], fallback: 'blackout' },
-			'com.quincyowen.presentation.timerdisplay': { key: 'name', label: 'Timer name', fallback: 'Sermon' },
+			[P + 'clearlayer']: [{ key: 'layer', label: 'Layer', choices: LAYERS, fallback: 'slide' }],
+			[P + 'stagemessage']: [{ key: 'text', label: 'Message (up to 140 characters)', fallback: '' }],
+			[P + 'look']: [{ key: 'look', label: 'Look name', fallback: 'Audience' }],
+			[P + 'cue']: [{ key: 'cue', label: 'Cue', choices: ['clear-all', 'clear-lyrics', 'clear-lower-third', 'blackout'], fallback: 'blackout' }],
+			[P + 'timerdisplay']: [{ key: 'name', label: 'Timer name', fallback: 'Sermon' }],
+			[P + 'jump']: [{ key: 'section', label: 'Section', fallback: 'Chorus' }, { key: 'immediate', label: 'Jump now', type: 'checkbox', fallback: false }],
+			[P + 'prop']: [{ key: 'prop', label: 'Prop name', fallback: '' }],
+			[P + 'text']: [{ key: 'layer', label: 'Layer', choices: ['announcements', 'overlay', 'messages'], fallback: 'overlay' }, { key: 'text', label: 'Text (blank clears it)', fallback: '' }],
+			[P + 'timer']: [{ key: 'name', label: 'Timer name', fallback: 'Sermon' }, { key: 'minutes', label: 'Minutes', type: 'number', fallback: 30 }],
+			[P + 'workspace']: [{ key: 'workspace', label: 'Workspace id', fallback: 'sunday-services' }],
 		}
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
 			const action = JSON.parse(actionInfo)
-			const spec = FIELDS[action.action]
-			if (!spec) return
-			const settings = (action.payload || {}).settings || {}
-			document.getElementById('label').textContent = spec.label
-			const input = document.createElement(spec.choices ? 'select' : 'input')
-			if (spec.choices) {
-				for (const choice of spec.choices) input.add(new Option(choice, choice))
-			} else {
-				input.type = 'text'
-				input.maxLength = 140
-			}
-			input.value = typeof settings[spec.key] === 'string' ? settings[spec.key] : spec.fallback
-			document.getElementById('field').appendChild(input)
+			const specs = FIELDS[action.action]
+			if (!specs) return
+			const settings = { ...((action.payload || {}).settings || {}) }
 			const socket = new WebSocket(`ws://127.0.0.1:${port}`)
-			const save = () => socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: { ...settings, [spec.key]: input.value } }))
+			const save = () => socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }))
+			let missing = false
+			for (const spec of specs) {
+				const row = document.createElement('label')
+				row.style.display = 'block'
+				row.textContent = spec.label + ' '
+				const input = document.createElement(spec.choices ? 'select' : 'input')
+				if (spec.choices) for (const choice of spec.choices) input.add(new Option(choice, choice))
+				else input.type = spec.type || 'text'
+				if (!(spec.key in settings)) { settings[spec.key] = spec.fallback; missing = true }
+				if (spec.type === 'checkbox') input.checked = settings[spec.key] === true
+				else input.value = String(settings[spec.key])
+				input.addEventListener('change', () => {
+					settings[spec.key] = spec.type === 'checkbox' ? input.checked : spec.type === 'number' ? Number(input.value) : input.value
+					save()
+				})
+				row.appendChild(input)
+				document.getElementById('fields').appendChild(row)
+			}
 			socket.onopen = () => {
 				socket.send(JSON.stringify({ event: registerEvent, uuid }))
-				if (typeof settings[spec.key] !== 'string') save()
+				if (missing) save()
 			}
-			input.addEventListener('change', save)
 		}
 	</script>
 </body>

@@ -252,6 +252,98 @@
           "Image": "icon"
         }
       ]
+    },
+    {
+      "Name": "Immediate jumps",
+      "UUID": "com.quincyowen.presentation.immediate",
+      "Icon": "icon",
+      "Tooltip": "Turn immediate section jumps on or off",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        },
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Jump to section",
+      "UUID": "com.quincyowen.presentation.jump",
+      "Icon": "icon",
+      "Tooltip": "Queue the song section set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Prop",
+      "UUID": "com.quincyowen.presentation.prop",
+      "Icon": "icon",
+      "Tooltip": "Show the Prop set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Layer text",
+      "UUID": "com.quincyowen.presentation.text",
+      "Icon": "icon",
+      "Tooltip": "Set announcement, overlay or message text",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Start timer",
+      "UUID": "com.quincyowen.presentation.timer",
+      "Icon": "icon",
+      "Tooltip": "Start the countdown set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Workspace",
+      "UUID": "com.quincyowen.presentation.workspace",
+      "Icon": "icon",
+      "Tooltip": "Switch to the workspace set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
     }
   ]
 }
