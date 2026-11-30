@@ -18,3 +18,7 @@ test('bad or missing hex gives null', () => {
 test('other events give null', () => {
 	assert.equal(colorKeyRequest(key({ hex: '000000' }, { event: 'keyUp' })), null)
 })
+
+test('a non-string hex gives null instead of throwing', () => {
+	assert.equal(colorKeyRequest({ event: 'keyDown', action: 'com.quincyowen.presentation.color', payload: { settings: { hex: 336699 } } }), null)
+})

@@ -7,7 +7,7 @@ function colorKeyRequest(message) {
 	const layer = settings.layer === 'background' ? 'background' : 'screenColor';
 	const hex = settings.hex;
 
-	if (hex === null || hex === undefined || hex.trim() === '') {
+	if (typeof hex !== 'string' || hex.trim() === '') {
 		return null;
 	}
 
