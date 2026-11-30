@@ -154,7 +154,7 @@ public final class ControlRouter {
             }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "transition" {
                 let kind = json["kind"] as? String ?? "cut"
-                let duration = doubleValue(json["duration"]) ?? 0
+                let duration = TransitionSeconds.clean(doubleValue(json["duration"]))
                 control.apiSetTransition(layer: segments[2], kind: kind, duration: duration)
                 return .ok(["layer": segments[2], "kind": kind, "duration": duration])
             }
@@ -204,11 +204,13 @@ public final class ControlRouter {
             }
             if method == "GET" && segments == ["v1", "timers"] { return .ok(["timers": control.apiStatus()["timers"] ?? []]) }
             if method == "POST" && segments == ["v1", "timers"] {
-                control.apiStartTimer(json)
+                var timer = json
+                timer["name"] = TimerName.clean(json["name"] as? String)
+                control.apiStartTimer(timer)
                 return .ok(["timers": control.apiStatus()["timers"] ?? []])
             }
             if method == "DELETE" && segments.count == 3 && segments[0] == "v1" && segments[1] == "timers" {
-                control.apiClearTimer(segments[2].removingPercentEncoding ?? segments[2])
+                control.apiClearTimer(TimerName.clean(segments[2].removingPercentEncoding ?? segments[2]))
                 return .ok(["timers": control.apiStatus()["timers"] ?? []])
             }
             if method == "POST" && segments == ["v1", "messages"] {
