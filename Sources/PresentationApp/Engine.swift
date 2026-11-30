@@ -770,6 +770,7 @@ final class Engine: ObservableObject, ShowControl {
                 "liveIndex": self.liveIndex,
                 "previewIndex": self.previewIndex,
                 "slideCount": self.plan.slides.count,
+                "counter": SlideCounter.text(index: self.liveIndex, count: self.plan.slides.count),
                 "service": self.plan.title,
                 "live": self.slideJSON(slide),
                 "preview": self.slideJSON(preview),
@@ -784,7 +785,7 @@ final class Engine: ObservableObject, ShowControl {
     func apiNext() { onMain { self.next() } }
     func apiPrevious() { onMain { self.previous() } }
     func apiGo(slide: Int) { onMain { self.go(to: slide) } }
-    func apiClearLayer(_ name: String) { onMain { if let layer = LayerKind(rawValue: name) { self.clear(layer) } } }
+    func apiClearLayer(_ name: String) { onMain { if let layer = LayerKind(apiName: name) { self.clear(layer) } } }
     func apiClearAll() { onMain { self.clearAll() } }
     func apiClearToLogo() { onMain { self.clearToLogo() } }
     func apiLoadDemoService() throws { try onMain { try self.loadDemoService() } }
@@ -817,7 +818,7 @@ final class Engine: ObservableObject, ShowControl {
     }
     func apiSetTransition(layer: String, kind: String, duration: Double) {
         onMain {
-            guard let layer = LayerKind(rawValue: layer) else { return }
+            guard let layer = LayerKind(apiName: layer) else { return }
             self.setTransition(layer, hook: TransitionHook(kind: TransitionKind(apiValue: kind), duration: duration))
         }
     }

@@ -177,5 +177,5 @@ extension Engine {
     }
     func apiShowProp(_ name: String) { onMain { self.showProp(name) } }
     func apiSetStageMessage(_ text: String) { onMain { self.stageMessage = text; self.refreshStage() } }
-    func apiSetAutoAdvance(_ seconds: Double) { onMain { self.autoAdvanceSeconds = max(0, seconds); self.autoAdvanceElapsed = 0 } }
+    func apiSetAutoAdvance(_ seconds: Double) { onMain { self.autoAdvanceSeconds = AutoAdvance.seconds(from: seconds); self.autoAdvanceElapsed = 0 } }
 }
