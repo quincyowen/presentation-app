@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Key settings</title></head>
+<body style="font-family: -apple-system, sans-serif; color: #ddd; background: #2d2d2d;">
+	<label id="label"></label>
+	<div id="field"></div>
+	<script>
+		const LAYERS = ['screenColor', 'background', 'liveInput', 'slide', 'announcements', 'overlay', 'lowerThird', 'messages', 'mask', 'audio']
+		const FIELDS = {
+			'com.quincyowen.presentation.clearlayer': { key: 'layer', label: 'Layer', choices: LAYERS, fallback: 'slide' },
+			'com.quincyowen.presentation.stagemessage': { key: 'text', label: 'Message (up to 140 characters)', fallback: '' },
+			'com.quincyowen.presentation.look': { key: 'look', label: 'Look name', fallback: 'Audience' },
+			'com.quincyowen.presentation.cue': { key: 'cue', label: 'Cue id', choices: ['clear-all', 'clear-lyrics', 'clear-lower-third', 'blackout'], fallback: 'blackout' },
+			'com.quincyowen.presentation.timerdisplay': { key: 'name', label: 'Timer name', fallback: 'Sermon' },
+		}
+		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+			const action = JSON.parse(actionInfo)
+			const spec = FIELDS[action.action]
+			if (!spec) return
+			const settings = (action.payload || {}).settings || {}
+			document.getElementById('label').textContent = spec.label
+			const input = document.createElement(spec.choices ? 'select' : 'input')
+			if (spec.choices) {
+				for (const choice of spec.choices) input.add(new Option(choice, choice))
+			} else {
+				input.type = 'text'
+				input.maxLength = 140
+			}
+			input.value = typeof settings[spec.key] === 'string' ? settings[spec.key] : spec.fallback
+			document.getElementById('field').appendChild(input)
+			const socket = new WebSocket(`ws://127.0.0.1:${port}`)
+			const save = () => socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: { ...settings, [spec.key]: input.value } }))
+			socket.onopen = () => {
+				socket.send(JSON.stringify({ event: registerEvent, uuid }))
+				if (typeof settings[spec.key] !== 'string') save()
+			}
+			input.addEventListener('change', save)
+		}
+	</script>
+</body>
+</html>

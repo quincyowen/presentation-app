@@ -7,19 +7,251 @@
   "Category": "Presentation",
   "CategoryIcon": "icon",
   "CodePath": "plugin.js",
-  "OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
-  "Software": { "MinimumVersion": "6.0" },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
   "Actions": [
-    { "Name": "Next", "UUID": "com.quincyowen.presentation.next", "Icon": "icon", "Tooltip": "Next slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Previous", "UUID": "com.quincyowen.presentation.previous", "Icon": "icon", "Tooltip": "Previous slide", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Clear all", "UUID": "com.quincyowen.presentation.clear", "Icon": "icon", "Tooltip": "Clear all layers", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Logo", "UUID": "com.quincyowen.presentation.logo", "Icon": "icon", "Tooltip": "Clear to the logo", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Go to slide", "UUID": "com.quincyowen.presentation.go", "Icon": "icon", "Tooltip": "Jump to the slide set in the key settings", "PropertyInspectorPath": "go-pi.html", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Slide", "UUID": "com.quincyowen.presentation.status", "Icon": "icon", "Tooltip": "Shows the live slide number and section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Play tracks", "UUID": "com.quincyowen.presentation.play", "Icon": "icon", "Tooltip": "Play the multitrack", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Stop tracks", "UUID": "com.quincyowen.presentation.stop", "Icon": "icon", "Tooltip": "Stop the multitrack", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Loop section", "UUID": "com.quincyowen.presentation.loop", "Icon": "icon", "Tooltip": "Loop the current section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Vamp", "UUID": "com.quincyowen.presentation.vamp", "Icon": "icon", "Tooltip": "Hold the current section", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] },
-    { "Name": "Fade out", "UUID": "com.quincyowen.presentation.fade", "Icon": "icon", "Tooltip": "Fade the tracks out", "Controllers": ["Keypad"], "States": [{ "Image": "icon" }] }
+    {
+      "Name": "Next",
+      "UUID": "com.quincyowen.presentation.next",
+      "Icon": "icon",
+      "Tooltip": "Next slide",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Previous",
+      "UUID": "com.quincyowen.presentation.previous",
+      "Icon": "icon",
+      "Tooltip": "Previous slide",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Clear all",
+      "UUID": "com.quincyowen.presentation.clear",
+      "Icon": "icon",
+      "Tooltip": "Clear all layers",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Logo",
+      "UUID": "com.quincyowen.presentation.logo",
+      "Icon": "icon",
+      "Tooltip": "Clear to the logo",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Go to slide",
+      "UUID": "com.quincyowen.presentation.go",
+      "Icon": "icon",
+      "Tooltip": "Jump to the slide set in the key settings",
+      "PropertyInspectorPath": "go-pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Slide",
+      "UUID": "com.quincyowen.presentation.status",
+      "Icon": "icon",
+      "Tooltip": "Shows the live slide number and section",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Play tracks",
+      "UUID": "com.quincyowen.presentation.play",
+      "Icon": "icon",
+      "Tooltip": "Play the multitrack",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Stop tracks",
+      "UUID": "com.quincyowen.presentation.stop",
+      "Icon": "icon",
+      "Tooltip": "Stop the multitrack",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Loop section",
+      "UUID": "com.quincyowen.presentation.loop",
+      "Icon": "icon",
+      "Tooltip": "Loop the current section",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        },
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Vamp",
+      "UUID": "com.quincyowen.presentation.vamp",
+      "Icon": "icon",
+      "Tooltip": "Hold the current section",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        },
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Fade out",
+      "UUID": "com.quincyowen.presentation.fade",
+      "Icon": "icon",
+      "Tooltip": "Fade the tracks out",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Clear layer",
+      "UUID": "com.quincyowen.presentation.clearlayer",
+      "Icon": "icon",
+      "Tooltip": "Clear the layer set in the key settings",
+      "PropertyInspectorPath": "settings-pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Stage message",
+      "UUID": "com.quincyowen.presentation.stagemessage",
+      "Icon": "icon",
+      "Tooltip": "Show the stage message set in the key settings",
+      "PropertyInspectorPath": "settings-pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Look",
+      "UUID": "com.quincyowen.presentation.look",
+      "Icon": "icon",
+      "Tooltip": "Pick the output Look set in the key settings",
+      "PropertyInspectorPath": "settings-pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Cue",
+      "UUID": "com.quincyowen.presentation.cue",
+      "Icon": "icon",
+      "Tooltip": "Fire the cue set in the key settings",
+      "PropertyInspectorPath": "settings-pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Timer",
+      "UUID": "com.quincyowen.presentation.timerdisplay",
+      "Icon": "icon",
+      "Tooltip": "Shows the timer named in the key settings",
+      "PropertyInspectorPath": "settings-pi.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    }
   ]
 }
