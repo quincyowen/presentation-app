@@ -3,14 +3,6 @@ function sundayLockKeyRequest(message) {
 		return null;
 	}
 
-	const mode = message.payload?.settings?.mode;
-
-	if (mode === null || mode === undefined || mode === '') {
-		return { path: '/v1/sunday-lock', body: { enabled: true } };
-	}
-
-	const enabled = Number(mode) === 0 || mode === 'off' ? false : true;
-
-	return { path: '/v1/sunday-lock', body: { enabled: enabled } };
+	return { path: '/v1/sunday-lock', body: { enabled: message.payload?.settings?.mode !== 'off' } };
 }
 module.exports = { sundayLockKeyRequest }

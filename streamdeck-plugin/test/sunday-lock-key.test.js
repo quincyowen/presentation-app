@@ -17,3 +17,9 @@ test('everything else locks', () => {
 test('other events give null', () => {
 	assert.equal(sundayLockKeyRequest(key('off', { event: 'keyUp' })), null)
 })
+
+test('only the word off unlocks', () => {
+	const key = (mode) => ({ event: 'keyDown', action: 'com.quincyowen.presentation.sundaylock', payload: { settings: { mode } } })
+	assert.deepEqual(sundayLockKeyRequest(key('0')).body, { enabled: true })
+	assert.deepEqual(sundayLockKeyRequest(key(false)).body, { enabled: true })
+})
