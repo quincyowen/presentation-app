@@ -18,3 +18,7 @@ test('bad ids give null', () => {
 	assert.equal(audioDeviceRequest(-2), null)
 	assert.equal(audioDeviceRequest(undefined), null)
 })
+
+test('non-string device names fall back to the id', () => {
+	assert.deepEqual(audioDeviceChoices({ devices: [{ id: 2, name: 42 }] }), [{ id: '2', label: 'Device 2' }])
+})

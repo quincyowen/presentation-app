@@ -7,7 +7,7 @@ export function audioDeviceChoices(json) {
 		.filter(device => device !== null && Number.isInteger(device.id) && device.id >= 0)
 		.map(device => ({
 			id: String(device.id),
-			label: device.name && device.name.trim() !== '' ? device.name : `Device ${device.id}`
+			label: typeof device.name === 'string' && device.name.trim() !== '' ? device.name : `Device ${device.id}`
 		}));
 }
 export function audioDeviceRequest(id) {

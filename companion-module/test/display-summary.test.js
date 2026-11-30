@@ -15,3 +15,7 @@ test('missing lists', () => {
 	assert.deepEqual(displaySummary(null), { count: 0, label: '' })
 	assert.deepEqual(displaySummary({ displays: 'x' }), { count: 0, label: '' })
 })
+
+test('non-string display names fall back to Display', () => {
+	assert.deepEqual(displaySummary({ displays: [{ name: 7, width: 1, height: 2 }] }), { count: 1, label: 'Display 1x2' })
+})
