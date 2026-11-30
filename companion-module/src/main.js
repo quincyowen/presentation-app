@@ -33,6 +33,13 @@ import { liveText } from './live-text.js'
 import { previewVariables } from './preview-vars.js'
 import { transportFadeRequest } from './transport-fade.js'
 import { transportExtraVariables } from './transport-vars.js'
+import { outputChoices } from './output-choices.js'
+import { timerChoices } from './timer-choices.js'
+import { presetChoices } from './preset-choices.js'
+import { sourceChoices } from './source-choices.js'
+import { outputPresetRequest } from './preset-request.js'
+import { inputSourceRequest } from './input-source-request.js'
+import { hexColorRequest } from './hex-color-request.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -94,6 +101,10 @@ class PresentationInstance extends InstanceBase {
 		this.cues = []
 		this.workspaces = []
 		this.audioDevices = []
+		this.outputs = []
+		this.timers = []
+		this.presets = []
+		this.sources = []
 		this.displays = displaySummary(null)
 	}
 
@@ -109,10 +120,15 @@ class PresentationInstance extends InstanceBase {
 	}
 
 	async loadChoices() {
-		const [cues, workspaces, devices] = await Promise.all(['/v1/cues', '/v1/workspaces', '/v1/audio/devices'].map((path) => this.getJSON(path).catch(() => null)))
+		const paths = ['/v1/cues', '/v1/workspaces', '/v1/audio/devices', '/v1/outputs', '/v1/timers', '/v1/presets', '/v1/inputs/sources']
+		const [cues, workspaces, devices, outputs, timers, presets, sources] = await Promise.all(paths.map((path) => this.getJSON(path).catch(() => null)))
 		this.cues = cueChoices(cues)
 		this.workspaces = workspaceChoices(workspaces)
 		this.audioDevices = audioDeviceChoices(devices)
+		this.outputs = outputChoices(outputs)
+		this.timers = timerChoices(timers)
+		this.presets = presetChoices(presets)
+		this.sources = sourceChoices(sources)
 		this.setActionDefinitions(this.actionDefinitions())
 	}
 
@@ -182,6 +198,10 @@ class PresentationInstance extends InstanceBase {
 			numberOption('g', 'Green (0-255)', 0, 0, 255),
 			numberOption('b', 'Blue (0-255)', 0, 0, 255),
 		], (o) => layerColorRequest(o.layer, o.r, o.g, o.b))
+		define('layer_color_hex', 'Set layer color (hex)', [
+			{ type: 'dropdown', id: 'layer', label: 'Layer', default: 'screenColor', choices: ['screenColor', 'background'].map((id) => ({ id, label: id })) },
+			textOption('hex', 'Hex color (#RRGGBB)', '#000000'),
+		], (o) => hexColorRequest(o.layer, o.hex))
 		define('mask', 'Edge mask', [checkboxOption('enabled', 'On', true), numberOption('inset', 'Inset (0-0.45)', 0.08, 0, 0.45, 0.01)], (o) => maskRequest(o.enabled !== false, o.inset))
 		define('pick_look', 'Pick Look', [textOption('name', 'Look name', 'Audience')], (o) => lookRequest(o.name))
 		define('show_prop', 'Show Prop', [textOption('name', 'Prop name')], (o) => propRequest(o.name))
@@ -192,12 +212,16 @@ class PresentationInstance extends InstanceBase {
 			{ type: 'dropdown', id: 'mode', label: 'Mode', default: 'countdown', choices: [{ id: 'countdown', label: 'Count down' }, { id: 'elapsed', label: 'Count up' }] },
 			numberOption('seconds', 'Seconds', 1800, 0, 86400),
 		], (o) => startTimer(o))
-		define('clear_timer', 'Clear timer', [textOption('name', 'Timer name', 'Sermon')], (o) => clearTimer(o.name))
+		define('clear_timer', 'Clear timer', [{ type: 'dropdown', id: 'name', label: 'Timer', default: this.timers[0]?.id ?? 'Sermon', choices: this.timers, allowCustom: true }], (o) => clearTimer(o.name))
 		define('auto_advance', 'Auto-advance slides', [numberOption('seconds', 'Seconds (0 = off)', 0, 0, 600, 0.5)], (o) => autoAdvance(o.seconds))
 		define('live_input', 'Live input: NDI address', [
 			textOption('address', 'Address (IP or IP:port)'),
 			{ type: 'dropdown', id: 'bandwidth', label: 'Quality', default: 'full', choices: [{ id: 'full', label: 'Full' }, { id: 'low', label: 'Low (preview)' }] },
 		], (o) => liveInputRequest({ address: o.address, bandwidth: o.bandwidth }))
+		define('live_source', 'Live input: NDI source', [
+			{ type: 'dropdown', id: 'source', label: 'Source', default: this.sources[0]?.id ?? '', choices: this.sources, allowCustom: true },
+			{ type: 'dropdown', id: 'bandwidth', label: 'Quality', default: 'full', choices: [{ id: 'full', label: 'Full' }, { id: 'low', label: 'Low (preview)' }] },
+		], (o) => inputSourceRequest(o.source, o.bandwidth))
 		define('show_scripture', 'Show scripture', [textOption('reference', 'Reference', 'jn 3 16-18')], (o) => scriptureRequest(o.reference))
 		define('show_message', 'Show message template', [
 			textOption('template', 'Template', 'Parent of {child}, please come to the nursery'),
@@ -215,9 +239,13 @@ class PresentationInstance extends InstanceBase {
 		define('sunday_lock', 'Sunday lock', [{ type: 'dropdown', id: 'value', label: 'Lock', default: 'on', choices: [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }] }], (o) => sundayLockRequest(o.value))
 		define('until_timer', 'Start timer to a clock time', [textOption('name', 'Timer name', 'Service start'), textOption('time', 'Time (24h HH:MM)', '10:30')], (o) => untilTimerRequest(o.name, o.time, new Date()))
 		define('output_alpha', 'Output alpha mode', [
-			textOption('output', 'Output id (UUID)'),
+			{ type: 'dropdown', id: 'output', label: 'Output', default: this.outputs[0]?.id ?? '', choices: this.outputs, allowCustom: true },
 			{ type: 'dropdown', id: 'mode', label: 'Alpha', default: 'straight', choices: [{ id: 'straight', label: 'Straight' }, { id: 'premultiplied', label: 'Premultiplied' }] },
 		], (o) => alphaModeRequest(o.output, o.mode))
+		define('output_preset', 'Apply output preset', [
+			{ type: 'dropdown', id: 'output', label: 'Output', default: this.outputs[0]?.id ?? '', choices: this.outputs, allowCustom: true },
+			{ type: 'dropdown', id: 'preset', label: 'Preset', default: this.presets[0]?.id ?? '', choices: this.presets, allowCustom: true },
+		], (o) => outputPresetRequest(o.output, o.preset))
 		define('move_item', 'Move plan item', [
 			textOption('id', 'Item id'),
 			{ type: 'dropdown', id: 'direction', label: 'Direction', default: -1, choices: [{ id: -1, label: 'Up' }, { id: 1, label: 'Down' }] },
