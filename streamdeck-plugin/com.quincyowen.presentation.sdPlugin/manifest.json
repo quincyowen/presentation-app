@@ -344,6 +344,20 @@
         }
       ],
       "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Tracks",
+      "UUID": "com.quincyowen.presentation.transport",
+      "Icon": "icon",
+      "Tooltip": "Shows the playing section and any queued jump",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
     }
   ]
 }

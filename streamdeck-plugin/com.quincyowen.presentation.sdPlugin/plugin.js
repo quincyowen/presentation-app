@@ -23,9 +23,11 @@ const { layerTextKeyRequest } = require('./text-key.js')
 const { timerKeyRequest } = require('./timer-key.js')
 const { workspaceKeyRequest } = require('./workspace-key.js')
 const { toggleOn } = require('./toggle-on.js')
+const { transportTitle } = require('./transport-title.js')
 
 const STATUS_ACTION = 'com.quincyowen.presentation.status'
 const TIMER_ACTION = 'com.quincyowen.presentation.timerdisplay'
+const TRANSPORT_ACTION = 'com.quincyowen.presentation.transport'
 const TOGGLE_PATHS = {
 	'com.quincyowen.presentation.loop': '/v1/transport/loop',
 	'com.quincyowen.presentation.vamp': '/v1/transport/vamp',
@@ -41,6 +43,7 @@ const api = apiBase(process.env.PRESENTATION_API)
 const statusContexts = new Set()
 const timerContexts = new Map()
 const toggleContexts = new Map()
+const transportContexts = new Set()
 let transport = {}
 let socket = null
 let failures = 0
@@ -74,8 +77,10 @@ async function pollStatus() {
 		const timers = await getJSON('/v1/timers')
 		for (const [context, name] of timerContexts) send(setTitleMessage(context, timerTitle(timers, name)))
 	}
-	if (toggleContexts.size > 0) {
-		transport = (await getJSON('/v1/transport')) ?? {}
+	if (toggleContexts.size > 0 || transportContexts.size > 0) {
+		const json = await getJSON('/v1/transport')
+		transport = json ?? {}
+		for (const context of transportContexts) send(setTitleMessage(context, transportTitle(json)))
 		for (const [context, action] of toggleContexts) {
 			const message = stateMessage(context, toggleOn(transport, action))
 			if (message) send(message)
@@ -86,6 +91,7 @@ async function pollStatus() {
 function handle(message) {
 	if (message.event === 'willAppear' || message.event === 'didReceiveSettings') {
 		if (message.action === STATUS_ACTION) statusContexts.add(message.context)
+		if (message.action === TRANSPORT_ACTION) transportContexts.add(message.context)
 		if (message.action === TIMER_ACTION) timerContexts.set(message.context, message.payload?.settings?.name ?? 'Sermon')
 		if (Object.hasOwn(TOGGLE_PATHS, message.action)) toggleContexts.set(message.context, message.action)
 		pollStatus()
@@ -94,6 +100,7 @@ function handle(message) {
 	if (message.event === 'willDisappear') {
 		statusContexts.delete(message.context)
 		timerContexts.delete(message.context)
+		transportContexts.delete(message.context)
 		toggleContexts.delete(message.context)
 		return
 	}
