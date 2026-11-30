@@ -818,7 +818,7 @@ final class Engine: ObservableObject, ShowControl {
     func apiSetTransition(layer: String, kind: String, duration: Double) {
         onMain {
             guard let layer = LayerKind(rawValue: layer) else { return }
-            self.setTransition(layer, hook: TransitionHook(kind: TransitionKind(rawValue: kind) ?? .cut, duration: duration))
+            self.setTransition(layer, hook: TransitionHook(kind: TransitionKind(apiValue: kind), duration: duration))
         }
     }
     func apiSources() -> [[String: Any]] {
@@ -827,7 +827,7 @@ final class Engine: ObservableObject, ShowControl {
     func apiSetLiveInput(_ body: [String: Any]) throws {
         onMain {
             if let bandwidth = body["bandwidth"] as? String {
-                self.setInputBandwidth(bandwidth == "lowest" ? 0 : 100)
+                self.setInputBandwidth(InputBandwidth(apiValue: bandwidth).ndiValue)
             }
             let kind = InputKind(rawValue: body["kind"] as? String ?? "ndi") ?? .ndi
             let name = body["name"] as? String ?? ""

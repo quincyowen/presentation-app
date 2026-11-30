@@ -163,7 +163,8 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "color" {
-                let color = RGBAColor(r: doubleValue(json["r"]) ?? 0, g: doubleValue(json["g"]) ?? 0, b: doubleValue(json["b"]) ?? 0, a: doubleValue(json["a"]) ?? 1)
+                let color = (json["hex"] as? String).flatMap { RGBAColor(hex: $0) }
+                    ?? RGBAColor(r: doubleValue(json["r"]) ?? 0, g: doubleValue(json["g"]) ?? 0, b: doubleValue(json["b"]) ?? 0, a: doubleValue(json["a"]) ?? 1)
                 control.apiSetColor(layer: segments[2], color: color)
                 return .ok(control.apiLive())
             }
