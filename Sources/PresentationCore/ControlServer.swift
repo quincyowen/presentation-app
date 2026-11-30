@@ -169,7 +169,7 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "mask"] {
-                control.apiSetMask(enabled: json["enabled"] as? Bool ?? true, inset: MaskInset.clean(doubleValue(json["inset"])))
+                control.apiSetMask(enabled: APIFlag.value(json["enabled"], fallback: true), inset: MaskInset.clean(doubleValue(json["inset"])))
                 return .ok(control.apiLive())
             }
             if method == "GET" && segments == ["v1", "outputs"] { return .ok(["outputs": control.apiOutputs()]) }
@@ -195,11 +195,11 @@ public final class ControlRouter {
             }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "outputs" && segments[3] == "alpha" {
                 guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
-                control.apiSetAlphaMode(output: uuid, mode: json["mode"] as? String ?? "straight")
+                control.apiSetAlphaMode(output: uuid, mode: AlphaMode(apiValue: json["mode"] as? String).rawValue)
                 return .ok(control.apiOutputs())
             }
             if method == "POST" && segments == ["v1", "session", "lock"] {
-                control.apiNoteScreenLock(json["locked"] as? Bool ?? true)
+                control.apiNoteScreenLock(APIFlag.value(json["locked"], fallback: true))
                 return .ok(control.apiStatus())
             }
             if method == "GET" && segments == ["v1", "timers"] { return .ok(["timers": control.apiStatus()["timers"] ?? []]) }
@@ -230,15 +230,15 @@ public final class ControlRouter {
             if method == "POST" && segments == ["v1", "transport", "play"] { control.apiTransportPlay(); return .ok(control.apiTransport()) }
             if method == "POST" && segments == ["v1", "transport", "stop"] { control.apiTransportStop(); return .ok(control.apiTransport()) }
             if method == "POST" && segments == ["v1", "transport", "jump"] {
-                control.apiTransportJump(section: json["section"] as? String ?? "", immediate: json["immediate"] as? Bool ?? false)
+                control.apiTransportJump(section: json["section"] as? String ?? "", immediate: APIFlag.value(json["immediate"], fallback: false))
                 return .ok(control.apiTransport())
             }
             if method == "POST" && segments == ["v1", "transport", "loop"] {
-                control.apiTransportLoop(json["enabled"] as? Bool ?? true)
+                control.apiTransportLoop(APIFlag.value(json["enabled"], fallback: true))
                 return .ok(control.apiTransport())
             }
             if method == "POST" && segments == ["v1", "transport", "vamp"] {
-                control.apiTransportVamp(json["enabled"] as? Bool ?? true)
+                control.apiTransportVamp(APIFlag.value(json["enabled"], fallback: true))
                 return .ok(control.apiTransport())
             }
             if method == "POST" && segments == ["v1", "transport", "fade"] {
@@ -247,7 +247,7 @@ public final class ControlRouter {
             }
             if method == "POST" && segments == ["v1", "transport", "demo"] { control.apiTransportDemo(); return .ok(control.apiTransport()) }
             if method == "POST" && segments == ["v1", "transport", "immediate"] {
-                control.apiTransportImmediate(json["enabled"] as? Bool ?? true)
+                control.apiTransportImmediate(APIFlag.value(json["enabled"], fallback: true))
                 return .ok(control.apiTransport())
             }
             if method == "POST" && segments == ["v1", "auto-advance"] {
@@ -259,7 +259,7 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "audio", "play"] {
-                control.apiAudioPlay(fadeIn: FadeSeconds.clean(doubleValue(json["fadeIn"])), bed: json["bed"] as? Bool ?? false)
+                control.apiAudioPlay(fadeIn: FadeSeconds.clean(doubleValue(json["fadeIn"])), bed: APIFlag.value(json["bed"], fallback: false))
                 return .ok(control.apiStatus())
             }
             if method == "POST" && segments == ["v1", "audio", "stop"] {
@@ -291,8 +291,8 @@ public final class ControlRouter {
                 return .ok(control.apiOutputs())
             }
             if method == "POST" && segments == ["v1", "sunday-lock"] {
-                control.apiSetSundayLock(json["enabled"] as? Bool ?? true)
-                return .ok(["enabled": json["enabled"] as? Bool ?? true])
+                control.apiSetSundayLock(APIFlag.value(json["enabled"], fallback: true))
+                return .ok(["enabled": APIFlag.value(json["enabled"], fallback: true)])
             }
             if method == "GET" && segments == ["v1", "checklist"] {
                 return .ok(["checks": control.apiChecklist()])
@@ -303,7 +303,7 @@ public final class ControlRouter {
                 return .ok(["songs": control.apiBuildSongs()])
             }
             if method == "POST" && segments == ["v1", "build", "items"] {
-                control.apiAddItem(title: json["title"] as? String ?? "Item", type: json["type"] as? String ?? "announcement")
+                control.apiAddItem(title: ItemTitle.clean(json["title"] as? String), type: json["type"] as? String ?? "announcement")
                 return .ok(control.apiLive())
             }
             if method == "DELETE" && segments.count == 4 && segments[0] == "v1" && segments[1] == "build" && segments[2] == "items" {
@@ -311,7 +311,7 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "build", "items", "move"] {
-                control.apiMoveItem(id: json["id"] as? String ?? "", direction: intValue(json["direction"]) ?? 1)
+                control.apiMoveItem(id: json["id"] as? String ?? "", direction: MoveDirection.clean(intValue(json["direction"])))
                 return .ok(control.apiLive())
             }
             if method == "GET" && segments == ["v1", "workspaces"] {
