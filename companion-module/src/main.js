@@ -15,6 +15,17 @@ import { lookRequest, propRequest } from './look-prop.js'
 import { switchWorkspaceRequest } from './workspace-request.js'
 import { totalDropped, droppingOutputs } from './output-health.js'
 import { layerColorRequest } from './color-request.js'
+import { alphaModeRequest } from './alpha-request.js'
+import { checklistSummary } from './checklist.js'
+import { cueChoices, workspaceChoices } from './choices.js'
+import { fireCueRequest } from './cue-request.js'
+import { moveItemRequest } from './item-move.js'
+import { filledMessageRequest } from './message-request.js'
+import { scriptureRequest } from './scripture-request.js'
+import { sundayLockRequest } from './sunday-lock.js'
+import { transportJumpRequest } from './transport-jump.js'
+import { transportToggleRequest } from './transport-toggle.js'
+import { untilTimerRequest } from './until-timer.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -41,7 +52,12 @@ const BASE_VARIABLES = [
 	{ variableId: 'track_playing', name: 'Tracks playing' },
 	{ variableId: 'dropped_frames', name: 'Dropped output frames' },
 	{ variableId: 'dropping_outputs', name: 'Outputs dropping frames' },
+	{ variableId: 'checklist_passed', name: 'Checklist items passing' },
+	{ variableId: 'checklist_total', name: 'Checklist items' },
+	{ variableId: 'checklist_failing', name: 'Checklist items failing' },
 ]
+
+const CHECKLIST_EVERY = 5
 
 const textOption = (id, label, fallback = '') => ({ type: 'textinput', id, label, default: fallback })
 const numberOption = (id, label, fallback, min, max, step = 1) => ({ type: 'number', id, label, default: fallback, min, max, step })
@@ -57,6 +73,10 @@ class PresentationInstance extends InstanceBase {
 		this.liveState = parseLive(null)
 		this.dropped = 0
 		this.timerIds = ''
+		this.ticks = 0
+		this.checklist = checklistSummary(null)
+		this.cues = []
+		this.workspaces = []
 	}
 
 	async init(config) {
@@ -67,6 +87,14 @@ class PresentationInstance extends InstanceBase {
 		this.setPresetDefinitions(buildPresets())
 		this.setVariableDefinitions(BASE_VARIABLES)
 		this.startPoll()
+		this.loadChoices()
+	}
+
+	async loadChoices() {
+		const [cues, workspaces] = await Promise.all(['/v1/cues', '/v1/workspaces'].map((path) => this.getJSON(path).catch(() => null)))
+		this.cues = cueChoices(cues)
+		this.workspaces = workspaceChoices(workspaces)
+		this.setActionDefinitions(this.actionDefinitions())
 	}
 
 	async destroy() {
@@ -76,6 +104,7 @@ class PresentationInstance extends InstanceBase {
 	async configUpdated(config) {
 		this.config = { ...this.config, ...config }
 		this.startPoll()
+		this.loadChoices()
 	}
 
 	getConfigFields() {
@@ -137,7 +166,7 @@ class PresentationInstance extends InstanceBase {
 		define('mask', 'Edge mask', [checkboxOption('enabled', 'On', true), numberOption('inset', 'Inset (0-0.45)', 0.08, 0, 0.45, 0.01)], (o) => maskRequest(o.enabled !== false, o.inset))
 		define('pick_look', 'Pick Look', [textOption('name', 'Look name', 'Audience')], (o) => lookRequest(o.name))
 		define('show_prop', 'Show Prop', [textOption('name', 'Prop name')], (o) => propRequest(o.name))
-		define('switch_workspace', 'Switch workspace', [textOption('slug', 'Workspace id', 'sunday-services')], (o) => switchWorkspaceRequest(o.slug))
+		define('switch_workspace', 'Switch workspace', [{ type: 'dropdown', id: 'slug', label: 'Workspace', default: this.workspaces[0]?.id ?? 'sunday-services', choices: this.workspaces, allowCustom: true }], (o) => switchWorkspaceRequest(o.slug))
 		define('stage_message', 'Stage message', [textOption('text', 'Message')], (o) => stageMessage(o.text))
 		define('start_timer', 'Start timer', [
 			textOption('name', 'Timer name', 'Sermon'),
@@ -150,10 +179,30 @@ class PresentationInstance extends InstanceBase {
 			textOption('address', 'Address (IP or IP:port)'),
 			{ type: 'dropdown', id: 'bandwidth', label: 'Quality', default: 'full', choices: [{ id: 'full', label: 'Full' }, { id: 'low', label: 'Low (preview)' }] },
 		], (o) => liveInputRequest({ address: o.address, bandwidth: o.bandwidth }))
-		define('show_scripture', 'Show scripture', [textOption('reference', 'Reference', 'jn 3 16-18')], (o) => ({ method: 'POST', path: '/v1/scripture', body: { reference: o.reference || '' } }))
-		define('transport_jump', 'Jump to section', [textOption('section', 'Section', 'Chorus'), checkboxOption('immediate', 'Jump now', false)], (o) => ({ method: 'POST', path: '/v1/transport/jump', body: { section: o.section || '', immediate: Boolean(o.immediate) } }))
-		define('transport_loop', 'Loop section', [checkboxOption('enabled', 'Loop', true)], (o) => ({ method: 'POST', path: '/v1/transport/loop', body: { enabled: o.enabled !== false } }))
-		define('transport_vamp', 'Vamp section', [checkboxOption('enabled', 'Hold', true)], (o) => ({ method: 'POST', path: '/v1/transport/vamp', body: { enabled: o.enabled !== false } }))
+		define('show_scripture', 'Show scripture', [textOption('reference', 'Reference', 'jn 3 16-18')], (o) => scriptureRequest(o.reference))
+		define('show_message', 'Show message template', [
+			textOption('template', 'Template', 'Parent of {child}, please come to the nursery'),
+			textOption('field', 'Field name', 'child'),
+			textOption('value', 'Field value'),
+		], (o) => {
+			const field = String(o.field ?? '').trim()
+			return filledMessageRequest(o.template, field ? { [field]: String(o.value ?? '') } : {})
+		})
+		define('transport_jump', 'Jump to section', [textOption('section', 'Section', 'Chorus'), checkboxOption('immediate', 'Jump now', false)], (o) => transportJumpRequest(o.section, o.immediate === true))
+		define('transport_loop', 'Loop section', [checkboxOption('enabled', 'Loop', true)], (o) => transportToggleRequest('loop', o.enabled !== false))
+		define('transport_vamp', 'Vamp section', [checkboxOption('enabled', 'Hold', true)], (o) => transportToggleRequest('vamp', o.enabled !== false))
+		define('transport_immediate', 'Jump sections immediately', [checkboxOption('enabled', 'Immediate', true)], (o) => transportToggleRequest('immediate', o.enabled !== false))
+		define('fire_cue', 'Fire cue', [{ type: 'dropdown', id: 'cue', label: 'Cue', default: this.cues[0]?.id ?? 'blackout', choices: this.cues, allowCustom: true }], (o) => fireCueRequest(o.cue))
+		define('sunday_lock', 'Sunday lock', [{ type: 'dropdown', id: 'value', label: 'Lock', default: 'on', choices: [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }] }], (o) => sundayLockRequest(o.value))
+		define('until_timer', 'Start timer to a clock time', [textOption('name', 'Timer name', 'Service start'), textOption('time', 'Time (24h HH:MM)', '10:30')], (o) => untilTimerRequest(o.name, o.time, new Date()))
+		define('output_alpha', 'Output alpha mode', [
+			textOption('output', 'Output id (UUID)'),
+			{ type: 'dropdown', id: 'mode', label: 'Alpha', default: 'straight', choices: [{ id: 'straight', label: 'Straight' }, { id: 'premultiplied', label: 'Premultiplied' }] },
+		], (o) => alphaModeRequest(o.output, o.mode))
+		define('move_item', 'Move plan item', [
+			textOption('id', 'Item id'),
+			{ type: 'dropdown', id: 'direction', label: 'Direction', default: -1, choices: [{ id: -1, label: 'Up' }, { id: 1, label: 'Down' }] },
+		], (o) => moveItemRequest(o.id, o.direction))
 		return definitions
 	}
 
@@ -194,6 +243,13 @@ class PresentationInstance extends InstanceBase {
 				options: [],
 				callback: () => Boolean(this.getVariableValue('track_queued')),
 			},
+			checklist_ok: {
+				type: 'boolean',
+				name: 'Checklist is all clear',
+				defaultStyle: { color: 0xffffff, bgcolor: 0x226622 },
+				options: [],
+				callback: () => this.checklist.total > 0 && this.checklist.passed === this.checklist.total,
+			},
 		}
 	}
 
@@ -220,7 +276,9 @@ class PresentationInstance extends InstanceBase {
 			const [transport, outputs, timers] = await Promise.all(
 				['/v1/transport', '/v1/outputs', '/v1/timers'].map((path) => this.getJSON(path).catch(() => null))
 			)
+			const checklist = this.ticks++ % CHECKLIST_EVERY === 0 ? await this.getJSON('/v1/checklist').catch(() => null) : undefined
 			if (generation !== this.pollGeneration) return
+			if (checklist !== undefined) this.checklist = checklistSummary(checklist)
 			this.liveState = parseLive(live)
 			this.dropped = totalDropped(outputs)
 			const timerValues = timerVariables(timers)
@@ -234,9 +292,12 @@ class PresentationInstance extends InstanceBase {
 				...variableValues(live, transport),
 				dropped_frames: this.dropped,
 				dropping_outputs: droppingOutputs(outputs).join(', '),
+				checklist_passed: this.checklist.passed,
+				checklist_total: this.checklist.total,
+				checklist_failing: this.checklist.failing.join(', '),
 				...timerValues,
 			})
-			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued')
+			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued', 'checklist_ok')
 			this.updateStatus(InstanceStatus.Ok)
 		} catch {
 			if (generation === this.pollGeneration) this.updateStatus(InstanceStatus.ConnectionFailure)
