@@ -358,6 +358,110 @@
           "Image": "icon"
         }
       ]
+    },
+    {
+      "Name": "Plan item",
+      "UUID": "com.quincyowen.presentation.item",
+      "Icon": "icon",
+      "Tooltip": "Go to the plan item number set in the key settings (0 is the first)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Screen color",
+      "UUID": "com.quincyowen.presentation.color",
+      "Icon": "icon",
+      "Tooltip": "Fill the screen color or background layer with the hex color set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Scripture",
+      "UUID": "com.quincyowen.presentation.scripture",
+      "Icon": "icon",
+      "Tooltip": "Show the Bible reference set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Auto-advance",
+      "UUID": "com.quincyowen.presentation.autoadvance",
+      "Icon": "icon",
+      "Tooltip": "Advance slides every N seconds (0 turns it off)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "NDI source",
+      "UUID": "com.quincyowen.presentation.input",
+      "Icon": "icon",
+      "Tooltip": "Switch the live input to the NDI source named in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Edge mask",
+      "UUID": "com.quincyowen.presentation.mask",
+      "Icon": "icon",
+      "Tooltip": "Turn the edge mask on or off with the inset set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Slide counter",
+      "UUID": "com.quincyowen.presentation.counter",
+      "Icon": "icon",
+      "Tooltip": "Shows the live slide number and slide count",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
     }
   ]
 }

@@ -17,6 +17,12 @@
 			[P + 'text']: [{ key: 'layer', label: 'Layer', choices: ['announcements', 'overlay', 'messages'], fallback: 'overlay' }, { key: 'text', label: 'Text (blank clears it)', fallback: '' }],
 			[P + 'timer']: [{ key: 'name', label: 'Timer name', fallback: 'Sermon' }, { key: 'minutes', label: 'Minutes', type: 'number', fallback: 30 }],
 			[P + 'workspace']: [{ key: 'workspace', label: 'Workspace id', fallback: 'sunday-services' }],
+			[P + 'item']: [{ key: 'item', label: 'Item number (0 is the first)', type: 'number', fallback: 0 }],
+			[P + 'color']: [{ key: 'layer', label: 'Layer', choices: ['screenColor', 'background'], fallback: 'screenColor' }, { key: 'hex', label: 'Hex color (#RRGGBB)', fallback: '#000000' }],
+			[P + 'scripture']: [{ key: 'reference', label: 'Reference', fallback: 'John 3:16' }],
+			[P + 'autoadvance']: [{ key: 'seconds', label: 'Seconds (0 = off)', type: 'number', fallback: 0 }],
+			[P + 'input']: [{ key: 'source', label: 'NDI source name', fallback: '' }, { key: 'low', label: 'Low bandwidth', type: 'checkbox', fallback: false }],
+			[P + 'mask']: [{ key: 'enabled', label: 'On', type: 'checkbox', fallback: true }, { key: 'inset', label: 'Inset (0-0.4)', type: 'number', fallback: 0.08 }],
 		}
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
 			const action = JSON.parse(actionInfo)
