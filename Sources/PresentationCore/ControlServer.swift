@@ -169,7 +169,7 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "mask"] {
-                control.apiSetMask(enabled: json["enabled"] as? Bool ?? true, inset: doubleValue(json["inset"]) ?? 0.08)
+                control.apiSetMask(enabled: json["enabled"] as? Bool ?? true, inset: MaskInset.clean(doubleValue(json["inset"])))
                 return .ok(control.apiLive())
             }
             if method == "GET" && segments == ["v1", "outputs"] { return .ok(["outputs": control.apiOutputs()]) }
@@ -221,7 +221,7 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "stage", "message"] {
-                control.apiSetStageMessage(json["text"] as? String ?? "")
+                control.apiSetStageMessage(StageText.clean(json["text"] as? String ?? ""))
                 return .ok(["text": json["text"] as? String ?? ""])
             }
             if method == "GET" && segments == ["v1", "transport"] { return .ok(control.apiTransport()) }
