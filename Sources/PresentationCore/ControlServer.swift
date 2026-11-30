@@ -257,11 +257,11 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "audio", "play"] {
-                control.apiAudioPlay(fadeIn: doubleValue(json["fadeIn"]) ?? 0.4, bed: json["bed"] as? Bool ?? false)
+                control.apiAudioPlay(fadeIn: FadeSeconds.clean(doubleValue(json["fadeIn"])), bed: json["bed"] as? Bool ?? false)
                 return .ok(control.apiStatus())
             }
             if method == "POST" && segments == ["v1", "audio", "stop"] {
-                control.apiAudioStop(fadeOut: doubleValue(json["fadeOut"]) ?? 0.4)
+                control.apiAudioStop(fadeOut: FadeSeconds.clean(doubleValue(json["fadeOut"])))
                 return .ok(control.apiStatus())
             }
             if method == "GET" && segments == ["v1", "audio", "devices"] { return .ok(["devices": control.apiAudioDevices()]) }

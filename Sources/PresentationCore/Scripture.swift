@@ -245,9 +245,8 @@ enum OSISImporter {
 }
 
 private func slug(_ name: String) -> String {
-    let cleaned = name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == " " }
-    let joined = String(String.UnicodeScalarView(cleaned)).replacingOccurrences(of: " ", with: "-")
-    return joined.isEmpty ? UUID().uuidString : joined
+    let dashed = SlugText.dashed(name)
+    return dashed.isEmpty ? UUID().uuidString : dashed
 }
 
 /// A small XML reader for the two Bible formats. It is not a general XML library.
