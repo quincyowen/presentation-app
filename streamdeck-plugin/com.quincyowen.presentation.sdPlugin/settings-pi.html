@@ -22,6 +22,11 @@
 			[P + 'scripture']: [{ key: 'reference', label: 'Reference', fallback: 'John 3:16' }],
 			[P + 'autoadvance']: [{ key: 'seconds', label: 'Seconds (0 = off)', type: 'number', fallback: 0 }],
 			[P + 'input']: [{ key: 'source', label: 'NDI source name', fallback: '' }, { key: 'low', label: 'Low bandwidth', type: 'checkbox', fallback: false }],
+			[P + 'transition']: [{ key: 'layer', label: 'Layer', choices: ['slide', 'lowerThird', 'announcements', 'overlay', 'messages', 'background'], fallback: 'slide' }, { key: 'kind', label: 'Transition', choices: ['cut', 'dissolve', 'wipe'], fallback: 'dissolve' }, { key: 'duration', label: 'Seconds (0-10)', type: 'number', fallback: 0.5 }],
+			[P + 'message']: [{ key: 'template', label: 'Message template', fallback: '' }],
+			[P + 'audio']: [{ key: 'mode', label: 'Audio', choices: ['play', 'bed', 'stop'], fallback: 'play' }],
+			[P + 'audiodevice']: [{ key: 'id', label: 'Device id (from /v1/audio/devices)', type: 'number', fallback: 0 }],
+			[P + 'sundaylock']: [{ key: 'mode', label: 'Lock', choices: ['on', 'off'], fallback: 'on' }],
 			[P + 'mask']: [{ key: 'enabled', label: 'On', type: 'checkbox', fallback: true }, { key: 'inset', label: 'Inset (0-0.4)', type: 'number', fallback: 0.08 }],
 		}
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {

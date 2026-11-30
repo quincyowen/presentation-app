@@ -31,17 +31,24 @@ const { autoAdvanceKeyRequest } = require('./auto-advance-key.js')
 const { inputKeyRequest } = require('./input-key.js')
 const { maskKeyRequest } = require('./mask-key.js')
 const { counterTitle } = require('./counter-title.js')
+const { transitionKeyRequest } = require('./transition-key.js')
+const { messageKeyRequest } = require('./message-key.js')
+const { audioKeyRequest } = require('./audio-key.js')
+const { audioDeviceKeyRequest } = require('./audio-device-key.js')
+const { sundayLockKeyRequest } = require('./sunday-lock-key.js')
+const { liveTitle } = require('./live-title.js')
 
 const STATUS_ACTION = 'com.quincyowen.presentation.status'
 const TIMER_ACTION = 'com.quincyowen.presentation.timerdisplay'
 const TRANSPORT_ACTION = 'com.quincyowen.presentation.transport'
 const COUNTER_ACTION = 'com.quincyowen.presentation.counter'
+const LIVE_ACTION = 'com.quincyowen.presentation.livetitle'
 const TOGGLE_PATHS = {
 	'com.quincyowen.presentation.loop': '/v1/transport/loop',
 	'com.quincyowen.presentation.vamp': '/v1/transport/vamp',
 	'com.quincyowen.presentation.immediate': '/v1/transport/immediate',
 }
-const KEY_REQUESTS = [goKeyRequest, clearLayerKeyRequest, stageMessageKeyRequest, lookKeyRequest, cueKeyRequest, jumpKeyRequest, propKeyRequest, layerTextKeyRequest, timerKeyRequest, workspaceKeyRequest, itemKeyRequest, colorKeyRequest, scriptureKeyRequest, autoAdvanceKeyRequest, inputKeyRequest, maskKeyRequest]
+const KEY_REQUESTS = [goKeyRequest, clearLayerKeyRequest, stageMessageKeyRequest, lookKeyRequest, cueKeyRequest, jumpKeyRequest, propKeyRequest, layerTextKeyRequest, timerKeyRequest, workspaceKeyRequest, itemKeyRequest, colorKeyRequest, scriptureKeyRequest, autoAdvanceKeyRequest, inputKeyRequest, maskKeyRequest, transitionKeyRequest, messageKeyRequest, audioKeyRequest, audioDeviceKeyRequest, sundayLockKeyRequest]
 const args = parseArgs(process.argv.slice(2))
 const port = args.port
 const uuid = args.pluginUUID
@@ -53,6 +60,7 @@ const timerContexts = new Map()
 const toggleContexts = new Map()
 const transportContexts = new Set()
 const counterContexts = new Set()
+const liveContexts = new Set()
 let transport = {}
 let socket = null
 let failures = 0
@@ -77,11 +85,12 @@ async function getJSON(path) {
 }
 
 async function pollStatus() {
-	if (statusContexts.size > 0 || counterContexts.size > 0) {
+	if (statusContexts.size > 0 || counterContexts.size > 0 || liveContexts.size > 0) {
 		const live = await getJSON('/v1/live')
 		const title = live ? slideTitle(live) : 'Offline'
 		for (const context of statusContexts) send(setTitleMessage(context, title))
 		for (const context of counterContexts) send(setTitleMessage(context, counterTitle(live)))
+		for (const context of liveContexts) send(setTitleMessage(context, liveTitle(live)))
 	}
 	if (timerContexts.size > 0) {
 		const timers = await getJSON('/v1/timers')
@@ -103,6 +112,7 @@ function handle(message) {
 		if (message.action === STATUS_ACTION) statusContexts.add(message.context)
 		if (message.action === TRANSPORT_ACTION) transportContexts.add(message.context)
 		if (message.action === COUNTER_ACTION) counterContexts.add(message.context)
+		if (message.action === LIVE_ACTION) liveContexts.add(message.context)
 		if (message.action === TIMER_ACTION) timerContexts.set(message.context, message.payload?.settings?.name ?? 'Sermon')
 		if (Object.hasOwn(TOGGLE_PATHS, message.action)) toggleContexts.set(message.context, message.action)
 		pollStatus()
@@ -113,6 +123,7 @@ function handle(message) {
 		timerContexts.delete(message.context)
 		transportContexts.delete(message.context)
 		counterContexts.delete(message.context)
+		liveContexts.delete(message.context)
 		toggleContexts.delete(message.context)
 		return
 	}

@@ -462,6 +462,95 @@
           "Image": "icon"
         }
       ]
+    },
+    {
+      "Name": "Transition",
+      "UUID": "com.quincyowen.presentation.transition",
+      "Icon": "icon",
+      "Tooltip": "Set a layer's transition and seconds from the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Message",
+      "UUID": "com.quincyowen.presentation.message",
+      "Icon": "icon",
+      "Tooltip": "Show the message template set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Audio",
+      "UUID": "com.quincyowen.presentation.audio",
+      "Icon": "icon",
+      "Tooltip": "Play, play as a bed, or stop audio, as set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Audio device",
+      "UUID": "com.quincyowen.presentation.audiodevice",
+      "Icon": "icon",
+      "Tooltip": "Switch audio output to the device id set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Sunday lock",
+      "UUID": "com.quincyowen.presentation.sundaylock",
+      "Icon": "icon",
+      "Tooltip": "Turn Sunday lock on or off, as set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Live title",
+      "UUID": "com.quincyowen.presentation.livetitle",
+      "Icon": "icon",
+      "Tooltip": "Shows the live slide's title and section",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
     }
   ]
 }
