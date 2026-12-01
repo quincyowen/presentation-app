@@ -28,6 +28,8 @@ public protocol ShowControl: AnyObject {
     func apiPlugins() -> [[String: Any]]
     func apiShutdown()
     func apiGoToItem(_ index: Int)
+    func apiStepItem(_ step: Int) -> Bool
+    func apiGoToSection(_ name: String) -> Bool
     func apiShowScripture(_ reference: String) throws
     func apiPickLook(_ name: String) throws
     func apiSetSundayLock(_ enabled: Bool)
@@ -68,6 +70,8 @@ public protocol ShowControl: AnyObject {
 
 extension ShowControl {
     func apiGoToItem(_ index: Int) {}
+    func apiStepItem(_ step: Int) -> Bool { false }
+    func apiGoToSection(_ name: String) -> Bool { false }
     func apiShowScripture(_ reference: String) throws {}
     func apiPickLook(_ name: String) throws {}
     func apiSetSundayLock(_ enabled: Bool) {}
@@ -164,7 +168,7 @@ public final class ControlRouter {
             }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "color" {
                 let color = (json["hex"] as? String).flatMap { RGBAColor(hex: $0) }
-                    ?? RGBAColor(r: doubleValue(json["r"]) ?? 0, g: doubleValue(json["g"]) ?? 0, b: doubleValue(json["b"]) ?? 0, a: doubleValue(json["a"]) ?? 1)
+                    ?? RGBAColor(r: ColorComponent.clean(doubleValue(json["r"]), fallback: 0), g: ColorComponent.clean(doubleValue(json["g"]), fallback: 0), b: ColorComponent.clean(doubleValue(json["b"]), fallback: 0), a: ColorComponent.clean(doubleValue(json["a"]), fallback: 1))
                 control.apiSetColor(layer: segments[2], color: color)
                 return .ok(control.apiLive())
             }
@@ -173,7 +177,12 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "GET" && segments == ["v1", "outputs"] { return .ok(["outputs": control.apiOutputs()]) }
-            if method == "POST" && segments == ["v1", "outputs"] { return .ok(try control.apiAddOutput(json)) }
+            if method == "POST" && segments == ["v1", "outputs"] {
+                var output = json
+                output["width"] = OutputSize.clean(intValue(json["width"]), fallback: 1920)
+                output["height"] = OutputSize.clean(intValue(json["height"]), fallback: 1080)
+                return .ok(try control.apiAddOutput(output))
+            }
             if method == "DELETE" && segments.count == 3 && segments[0] == "v1" && segments[1] == "outputs" {
                 guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
                 control.apiRemoveOutput(uuid)
@@ -206,6 +215,8 @@ public final class ControlRouter {
             if method == "POST" && segments == ["v1", "timers"] {
                 var timer = json
                 timer["name"] = TimerName.clean(json["name"] as? String)
+                timer["mode"] = TimerMode.clean(json["mode"] as? String)
+                timer["seconds"] = TimerSeconds.clean(json["seconds"])
                 control.apiStartTimer(timer)
                 return .ok(["timers": control.apiStatus()["timers"] ?? []])
             }
@@ -281,6 +292,17 @@ public final class ControlRouter {
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "items" && segments[3] == "go" {
                 guard let item = ItemNumber.parse(segments[2]) else { return .error(400, "Bad item number") }
                 control.apiGoToItem(item)
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && (segments == ["v1", "items", "next"] || segments == ["v1", "items", "previous"]) {
+                let step = segments[2] == "next" ? 1 : -1
+                guard control.apiStepItem(step) else { return .error(409, "No \(segments[2]) plan item") }
+                return .ok(control.apiLive())
+            }
+            if method == "POST" && segments == ["v1", "go", "section"] {
+                let name = APIText.clean(json["section"] ?? json["name"])
+                guard !name.isEmpty else { return .error(400, "Section name is required") }
+                guard control.apiGoToSection(name) else { return .error(404, "No section named \(name) in the live item") }
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "scripture"] {

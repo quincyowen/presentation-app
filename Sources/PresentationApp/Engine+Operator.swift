@@ -140,6 +140,26 @@ extension Engine {
     }
 
     func apiGoToItem(_ index: Int) { onMain { self.goToItem(index) } }
+    func apiStepItem(_ step: Int) -> Bool {
+        onMain {
+            guard plan.slides.indices.contains(liveIndex) else { return false }
+            let count = (plan.slides.map(\.itemIndex).max() ?? -1) + 1
+            guard let target = ItemStep.target(current: plan.slides[liveIndex].itemIndex, step: step, count: count),
+                  plan.slides.contains(where: { $0.itemIndex == target }) else { return false }
+            goToItem(target)
+            return true
+        }
+    }
+    func apiGoToSection(_ name: String) -> Bool {
+        onMain {
+            guard plan.slides.indices.contains(liveIndex) else { return false }
+            let item = plan.slides[liveIndex].itemIndex
+            let indices = plan.slides.indices.filter { plan.slides[$0].itemIndex == item }
+            guard let hit = SectionMatch.firstIndex(of: name, in: indices.map { plan.slides[$0].sectionLabel }) else { return false }
+            go(to: indices[hit])
+            return true
+        }
+    }
     func apiShowScripture(_ reference: String) throws { try onMain { try self.showScripture(reference) } }
     func apiPickLook(_ name: String) throws { try onMain { try self.applyLook(name) } }
     func apiSetSundayLock(_ enabled: Bool) { onMain { self.setSundayLock(enabled) } }

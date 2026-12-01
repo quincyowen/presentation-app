@@ -282,6 +282,28 @@ final class ControlRouterTests: XCTestCase {
         let missing = router.handle(method: "GET", path: "/v1/missing", body: Data())
         XCTAssertEqual(missing.status, 404)
     }
+
+    func testItemStepAndSectionRoutes() {
+        let fake = FakeControl()
+        let router = ControlRouter()
+        router.control = fake
+        XCTAssertEqual(router.handle(method: "POST", path: "/v1/items/next", body: Data()).status, 200)
+        XCTAssertEqual(router.handle(method: "POST", path: "/v1/items/previous", body: Data()).status, 409)
+        XCTAssertEqual(fake.steps, [1, -1])
+        XCTAssertEqual(router.handle(method: "POST", path: "/v1/go/section", body: Data(#"{"section":" Chorus "}"#.utf8)).status, 200)
+        XCTAssertEqual(router.handle(method: "POST", path: "/v1/go/section", body: Data(#"{"name":"Bridge"}"#.utf8)).status, 404)
+        XCTAssertEqual(router.handle(method: "POST", path: "/v1/go/section", body: Data(#"{"section":"  "}"#.utf8)).status, 400)
+        XCTAssertEqual(fake.sections, ["Chorus", "Bridge"])
+    }
+
+    func testNewOutputSizesAreCleaned() {
+        let fake = FakeControl()
+        let router = ControlRouter()
+        router.control = fake
+        _ = router.handle(method: "POST", path: "/v1/outputs", body: Data(#"{"width":0,"height":99999}"#.utf8))
+        XCTAssertEqual(fake.addedOutput["width"] as? Int, 1920)
+        XCTAssertEqual(fake.addedOutput["height"] as? Int, 7680)
+    }
 }
 
 final class MultitrackTests: XCTestCase {
@@ -397,6 +419,11 @@ final class MultitrackTests: XCTestCase {
 private final class FakeControl: ShowControl {
     var nextCount = 0
     var cleared: [String] = []
+    var steps: [Int] = []
+    var sections: [String] = []
+    var addedOutput: [String: Any] = [:]
+    func apiStepItem(_ step: Int) -> Bool { steps.append(step); return step > 0 }
+    func apiGoToSection(_ name: String) -> Bool { sections.append(name); return name == "Chorus" }
     func apiStatus() -> [String: Any] { [:] }
     func apiLive() -> [String: Any] { ["liveIndex": 1] }
     func apiNext() { nextCount += 1 }
@@ -405,7 +432,7 @@ private final class FakeControl: ShowControl {
     func apiClearLayer(_ name: String) { cleared.append(name) }
     func apiClearAll() {}
     func apiOutputs() -> [[String: Any]] { [] }
-    func apiAddOutput(_ body: [String: Any]) throws -> [String: Any] { [:] }
+    func apiAddOutput(_ body: [String: Any]) throws -> [String: Any] { addedOutput = body; return [:] }
     func apiRemoveOutput(_ id: UUID) {}
     func apiApplyPreset(output: UUID, name: String) throws {}
     func apiPresets() -> [[String: Any]] { [] }
