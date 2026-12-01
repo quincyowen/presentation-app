@@ -17,3 +17,7 @@ test('everything else is next', () => {
 test('other events give null', () => {
 	assert.equal(itemStepKeyRequest(key('previous', { event: 'keyUp' })), null)
 })
+
+test('a missing message gives null', () => {
+	assert.equal(itemStepKeyRequest(undefined), null)
+})

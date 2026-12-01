@@ -18,3 +18,7 @@ test('bad names give null', () => {
 test('other events give null', () => {
 	assert.equal(timerClearKeyRequest(key('Sermon', { event: 'keyUp' })), null)
 })
+
+test('a missing message gives null', () => {
+	assert.equal(timerClearKeyRequest(undefined), null)
+})

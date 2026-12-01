@@ -4,13 +4,13 @@ import Foundation
 public enum TimerSeconds {
     public static func clean(_ value: Any?) -> Double {
         if let value = value as? Double {
-            var n = value
+            let n = value
             if n.isNaN || n.isInfinite || n < 0 {
                 return 0
             }
             return min(n, 86400)
         } else if let value = value as? Int {
-            var n = Double(value)
+            let n = Double(value)
             if n.isNaN || n.isInfinite || n < 0 {
                 return 0
             }
