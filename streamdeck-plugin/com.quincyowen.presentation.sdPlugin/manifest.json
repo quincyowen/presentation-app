@@ -551,6 +551,64 @@
           "Image": "icon"
         }
       ]
+    },
+    {
+      "Name": "Clear timer",
+      "UUID": "com.quincyowen.presentation.timerclear",
+      "Icon": "icon",
+      "Tooltip": "Clear the timer named in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Next or previous item",
+      "UUID": "com.quincyowen.presentation.itemstep",
+      "Icon": "icon",
+      "Tooltip": "Go to the next or previous plan item, as set in the key settings",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Audio status",
+      "UUID": "com.quincyowen.presentation.audiotitle",
+      "Icon": "icon",
+      "Tooltip": "Shows whether audio is playing",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Input status",
+      "UUID": "com.quincyowen.presentation.inputtitle",
+      "Icon": "icon",
+      "Tooltip": "Shows the live input name and whether it is connected",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
     }
   ]
 }

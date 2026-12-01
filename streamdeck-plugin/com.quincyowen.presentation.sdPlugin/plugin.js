@@ -37,18 +37,26 @@ const { audioKeyRequest } = require('./audio-key.js')
 const { audioDeviceKeyRequest } = require('./audio-device-key.js')
 const { sundayLockKeyRequest } = require('./sunday-lock-key.js')
 const { liveTitle } = require('./live-title.js')
+const { timerClearKeyRequest } = require('./timer-clear-key.js')
+const { itemStepKeyRequest } = require('./item-step-key.js')
+const { audioTitle } = require('./audio-title.js')
+const { inputTitle } = require('./input-title.js')
 
 const STATUS_ACTION = 'com.quincyowen.presentation.status'
 const TIMER_ACTION = 'com.quincyowen.presentation.timerdisplay'
 const TRANSPORT_ACTION = 'com.quincyowen.presentation.transport'
 const COUNTER_ACTION = 'com.quincyowen.presentation.counter'
 const LIVE_ACTION = 'com.quincyowen.presentation.livetitle'
+const STATUS_TITLES = {
+	'com.quincyowen.presentation.audiotitle': audioTitle,
+	'com.quincyowen.presentation.inputtitle': inputTitle,
+}
 const TOGGLE_PATHS = {
 	'com.quincyowen.presentation.loop': '/v1/transport/loop',
 	'com.quincyowen.presentation.vamp': '/v1/transport/vamp',
 	'com.quincyowen.presentation.immediate': '/v1/transport/immediate',
 }
-const KEY_REQUESTS = [goKeyRequest, clearLayerKeyRequest, stageMessageKeyRequest, lookKeyRequest, cueKeyRequest, jumpKeyRequest, propKeyRequest, layerTextKeyRequest, timerKeyRequest, workspaceKeyRequest, itemKeyRequest, colorKeyRequest, scriptureKeyRequest, autoAdvanceKeyRequest, inputKeyRequest, maskKeyRequest, transitionKeyRequest, messageKeyRequest, audioKeyRequest, audioDeviceKeyRequest, sundayLockKeyRequest]
+const KEY_REQUESTS = [goKeyRequest, clearLayerKeyRequest, stageMessageKeyRequest, lookKeyRequest, cueKeyRequest, jumpKeyRequest, propKeyRequest, layerTextKeyRequest, timerKeyRequest, workspaceKeyRequest, itemKeyRequest, colorKeyRequest, scriptureKeyRequest, autoAdvanceKeyRequest, inputKeyRequest, maskKeyRequest, transitionKeyRequest, messageKeyRequest, audioKeyRequest, audioDeviceKeyRequest, sundayLockKeyRequest, timerClearKeyRequest, itemStepKeyRequest]
 const args = parseArgs(process.argv.slice(2))
 const port = args.port
 const uuid = args.pluginUUID
@@ -61,6 +69,7 @@ const toggleContexts = new Map()
 const transportContexts = new Set()
 const counterContexts = new Set()
 const liveContexts = new Set()
+const statusTitleContexts = new Map()
 let transport = {}
 let socket = null
 let failures = 0
@@ -70,8 +79,9 @@ function send(text) {
 	if (socket && socket.readyState === 1) socket.send(text)
 }
 
-async function call(path, body) {
-	const response = await fetch(`${api}${path}`, postInit(body))
+async function call(path, body, method) {
+	const init = method === 'DELETE' ? { method: 'DELETE' } : postInit(body)
+	const response = await fetch(`${api}${path}`, init)
 	if (!response.ok) throw new Error(`HTTP ${response.status}`)
 }
 
@@ -96,6 +106,10 @@ async function pollStatus() {
 		const timers = await getJSON('/v1/timers')
 		for (const [context, name] of timerContexts) send(setTitleMessage(context, timerTitle(timers, name)))
 	}
+	if (statusTitleContexts.size > 0) {
+		const status = await getJSON('/v1/status')
+		for (const [context, action] of statusTitleContexts) send(setTitleMessage(context, STATUS_TITLES[action](status)))
+	}
 	if (toggleContexts.size > 0 || transportContexts.size > 0) {
 		const json = await getJSON('/v1/transport')
 		transport = json ?? {}
@@ -113,6 +127,7 @@ function handle(message) {
 		if (message.action === TRANSPORT_ACTION) transportContexts.add(message.context)
 		if (message.action === COUNTER_ACTION) counterContexts.add(message.context)
 		if (message.action === LIVE_ACTION) liveContexts.add(message.context)
+		if (Object.hasOwn(STATUS_TITLES, message.action)) statusTitleContexts.set(message.context, message.action)
 		if (message.action === TIMER_ACTION) timerContexts.set(message.context, message.payload?.settings?.name ?? 'Sermon')
 		if (Object.hasOwn(TOGGLE_PATHS, message.action)) toggleContexts.set(message.context, message.action)
 		pollStatus()
@@ -124,6 +139,7 @@ function handle(message) {
 		transportContexts.delete(message.context)
 		counterContexts.delete(message.context)
 		liveContexts.delete(message.context)
+		statusTitleContexts.delete(message.context)
 		toggleContexts.delete(message.context)
 		return
 	}
@@ -135,7 +151,7 @@ function handle(message) {
 	}
 	if (!request && pathFor(message.action)) request = { path: pathFor(message.action), body: {} }
 	if (!request) return
-	call(request.path, request.body)
+	call(request.path, request.body, request.method)
 		.then(() => {
 			send(showOkMessage(message.context))
 			pollStatus()

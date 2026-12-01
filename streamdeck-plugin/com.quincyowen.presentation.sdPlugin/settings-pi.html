@@ -27,6 +27,8 @@
 			[P + 'audio']: [{ key: 'mode', label: 'Audio', choices: ['play', 'bed', 'stop'], fallback: 'play' }],
 			[P + 'audiodevice']: [{ key: 'id', label: 'Device id (from /v1/audio/devices)', type: 'number', fallback: 0 }],
 			[P + 'sundaylock']: [{ key: 'mode', label: 'Lock', choices: ['on', 'off'], fallback: 'on' }],
+			[P + 'timerclear']: [{ key: 'name', label: 'Timer name', fallback: 'Sermon' }],
+			[P + 'itemstep']: [{ key: 'direction', label: 'Direction', choices: ['next', 'previous'], fallback: 'next' }],
 			[P + 'mask']: [{ key: 'enabled', label: 'On', type: 'checkbox', fallback: true }, { key: 'inset', label: 'Inset (0-0.4)', type: 'number', fallback: 0.08 }],
 		}
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
