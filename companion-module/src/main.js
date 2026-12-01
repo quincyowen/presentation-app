@@ -43,6 +43,10 @@ import { hexColorRequest } from './hex-color-request.js'
 import { cameraInputRequest } from './camera-input-request.js'
 import { deleteItemRequest } from './delete-item-request.js'
 import { planningSyncRequest } from './planning-sync-request.js'
+import { audioRequest } from './audio-request.js'
+import { statusVariables } from './status-vars.js'
+import { itemStepRequest } from './item-step-request.js'
+import { timerOverrun } from './timer-overrun.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -54,6 +58,8 @@ const simpleActions = {
 	load_demo: { name: 'Load the demo service', request: loadDemoService },
 	transport_play: { name: 'Play tracks', request: () => post('/v1/transport/play') },
 	transport_stop: { name: 'Stop tracks', request: () => post('/v1/transport/stop') },
+	next_item: { name: 'Next plan item', request: () => itemStepRequest('next') },
+	previous_item: { name: 'Previous plan item', request: () => itemStepRequest('previous') },
 }
 
 const BASE_VARIABLES = [
@@ -81,6 +87,10 @@ const BASE_VARIABLES = [
 	{ variableId: 'track_time', name: 'Track time (M:SS)' },
 	{ variableId: 'display_count', name: 'Connected displays' },
 	{ variableId: 'displays', name: 'Display names and sizes' },
+	{ variableId: 'audio_playing', name: 'Audio playing (yes/no)' },
+	{ variableId: 'stage_message', name: 'Stage message' },
+	{ variableId: 'input_name', name: 'Live input name' },
+	{ variableId: 'input_connected', name: 'Live input connected (yes/no)' },
 ]
 
 const CHECKLIST_EVERY = 5
@@ -109,6 +119,8 @@ class PresentationInstance extends InstanceBase {
 		this.presets = []
 		this.sources = []
 		this.displays = displaySummary(null)
+		this.timersJSON = null
+		this.statusVars = statusVariables(null)
 	}
 
 	async init(config) {
@@ -260,6 +272,11 @@ class PresentationInstance extends InstanceBase {
 			textOption('title', 'Title', 'Announcement'),
 			{ type: 'dropdown', id: 'type', label: 'Type', default: 'announcement', choices: ['song', 'scripture', 'sermon', 'announcement', 'header', 'media', 'other'].map((id) => ({ id, label: id })) },
 		], (o) => addItemRequest(o.title, o.type))
+		define('go_section', 'Go to section in the live item', [textOption('section', 'Section', 'Chorus')], (o) => {
+			const section = typeof o.section === 'string' ? o.section.trim() : ''
+			return section ? { method: 'POST', path: '/v1/go/section', body: { section } } : null
+		})
+		define('audio', 'Audio bin', [{ type: 'dropdown', id: 'mode', label: 'Audio', default: 'play', choices: [{ id: 'play', label: 'Play' }, { id: 'bed', label: 'Play as bed' }, { id: 'stop', label: 'Stop' }] }], (o) => audioRequest(o.mode))
 		define('delete_item', 'Delete plan item', [textOption('id', 'Item id')], (o) => deleteItemRequest(o.id))
 		define('planning_sync', 'Sync plan from planning app', [textOption('url', 'Plan link (https://...)')], (o) => planningSyncRequest(o.url))
 		return definitions
@@ -316,6 +333,27 @@ class PresentationInstance extends InstanceBase {
 				options: [],
 				callback: () => this.checklist.total > 0 && this.checklist.passed === this.checklist.total,
 			},
+			timer_overrun: {
+				type: 'boolean',
+				name: 'Timer has run over',
+				defaultStyle: { color: 0xffffff, bgcolor: 0xaa0000 },
+				options: [{ type: 'textinput', id: 'name', label: 'Timer name', default: 'Sermon' }],
+				callback: (feedback) => timerOverrun(this.timersJSON, feedback.options.name),
+			},
+			audio_playing: {
+				type: 'boolean',
+				name: 'Audio is playing',
+				defaultStyle: { color: 0xffffff, bgcolor: 0x226622 },
+				options: [],
+				callback: () => this.statusVars.audio_playing === 'yes',
+			},
+			input_lost: {
+				type: 'boolean',
+				name: 'Live input is lost',
+				defaultStyle: { color: 0xffffff, bgcolor: 0xaa0000 },
+				options: [],
+				callback: () => this.statusVars.input_name !== '' && this.statusVars.input_connected !== 'yes',
+			},
 		}
 	}
 
@@ -339,8 +377,8 @@ class PresentationInstance extends InstanceBase {
 		this.pollInFlight = true
 		try {
 			const live = await this.getJSON('/v1/live')
-			const [transport, outputs, timers] = await Promise.all(
-				['/v1/transport', '/v1/outputs', '/v1/timers'].map((path) => this.getJSON(path).catch(() => null))
+			const [transport, outputs, timers, status] = await Promise.all(
+				['/v1/transport', '/v1/outputs', '/v1/timers', '/v1/status'].map((path) => this.getJSON(path).catch(() => null))
 			)
 			const slow = this.ticks++ % CHECKLIST_EVERY === 0
 			const [checklist, displays] = slow ? await Promise.all(['/v1/checklist', '/v1/displays'].map((path) => this.getJSON(path).catch(() => null))) : [undefined, undefined]
@@ -350,6 +388,8 @@ class PresentationInstance extends InstanceBase {
 				this.displays = displaySummary(displays)
 			}
 			this.liveState = parseLive(live)
+			this.timersJSON = timers
+			this.statusVars = statusVariables(status)
 			this.dropped = totalDropped(outputs)
 			const timerValues = timerVariables(timers)
 			const timerIds = Object.keys(timerValues).join(',')
@@ -370,9 +410,10 @@ class PresentationInstance extends InstanceBase {
 				...transportExtraVariables(transport),
 				display_count: this.displays.count,
 				displays: this.displays.label,
+				...this.statusVars,
 				...timerValues,
 			})
-			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued', 'transport_flag', 'checklist_ok')
+			this.checkFeedbacks('has_program', 'layer_cleared', 'frames_dropping', 'tracks_playing', 'section_queued', 'transport_flag', 'checklist_ok', 'timer_overrun', 'audio_playing', 'input_lost')
 			this.updateStatus(InstanceStatus.Ok)
 		} catch {
 			if (generation === this.pollGeneration) this.updateStatus(InstanceStatus.ConnectionFailure)
