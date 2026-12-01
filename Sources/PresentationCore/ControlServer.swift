@@ -181,6 +181,14 @@ public final class ControlRouter {
                 var output = json
                 output["width"] = OutputSize.clean(intValue(json["width"]), fallback: 1920)
                 output["height"] = OutputSize.clean(intValue(json["height"]), fallback: 1080)
+                output["name"] = OutputName.clean(json["name"] as? String)
+                output["kind"] = OutputKind(apiValue: json["kind"] as? String).rawValue
+                output["ndiGroups"] = NDIGroups.clean(json["ndiGroups"] as? String)
+                let numerator = intValue(json["numerator"]) ?? 60
+                let denominator = intValue(json["denominator"]) ?? 1
+                guard FrameRateParts.isValid(numerator: numerator, denominator: denominator) else { return .error(400, "Bad frame rate \(numerator)/\(denominator)") }
+                output["numerator"] = numerator
+                output["denominator"] = denominator
                 return .ok(try control.apiAddOutput(output))
             }
             if method == "DELETE" && segments.count == 3 && segments[0] == "v1" && segments[1] == "outputs" {
@@ -217,6 +225,10 @@ public final class ControlRouter {
                 timer["name"] = TimerName.clean(json["name"] as? String)
                 timer["mode"] = TimerMode.clean(json["mode"] as? String)
                 timer["seconds"] = TimerSeconds.clean(json["seconds"])
+                if json["until"] != nil || timer["mode"] as? String == "until" {
+                    guard let until = UntilDate.parse(json["until"] as? String) else { return .error(400, "Bad until date") }
+                    timer["until"] = ISO8601DateFormatter().string(from: until)
+                }
                 control.apiStartTimer(timer)
                 return .ok(["timers": control.apiStatus()["timers"] ?? []])
             }
@@ -326,7 +338,7 @@ public final class ControlRouter {
                 return .ok(["songs": control.apiBuildSongs()])
             }
             if method == "POST" && segments == ["v1", "build", "items"] {
-                control.apiAddItem(title: ItemTitle.clean(json["title"] as? String), type: json["type"] as? String ?? "announcement")
+                control.apiAddItem(title: ItemTitle.clean(json["title"] as? String), type: ItemType(apiValue: json["type"] as? String).rawValue)
                 return .ok(control.apiLive())
             }
             if method == "DELETE" && segments.count == 4 && segments[0] == "v1" && segments[1] == "build" && segments[2] == "items" {

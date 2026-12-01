@@ -304,6 +304,34 @@ final class ControlRouterTests: XCTestCase {
         XCTAssertEqual(fake.addedOutput["width"] as? Int, 1920)
         XCTAssertEqual(fake.addedOutput["height"] as? Int, 7680)
     }
+
+    func testNewOutputFieldsAreCleaned() {
+        let fake = FakeControl()
+        let router = ControlRouter()
+        router.control = fake
+        _ = router.handle(method: "POST", path: "/v1/outputs", body: Data(#"{"name":"  ","kind":" HX ","ndiGroups":" a, b ,a,","numerator":30000,"denominator":1001}"#.utf8))
+        XCTAssertEqual(fake.addedOutput["name"] as? String, "Output")
+        XCTAssertEqual(fake.addedOutput["kind"] as? String, "ndiHX3")
+        XCTAssertEqual(fake.addedOutput["ndiGroups"] as? String, "a,b")
+        XCTAssertEqual(fake.addedOutput["numerator"] as? Int, 30000)
+        let rejected = FakeControl()
+        router.control = rejected
+        _ = router.handle(method: "POST", path: "/v1/outputs", body: Data(#"{"numerator":30,"denominator":7}"#.utf8))
+        XCTAssertTrue(rejected.addedOutput.isEmpty)
+    }
+
+    func testUntilTimersAndItemTypesAreCleaned() {
+        let fake = FakeControl()
+        let router = ControlRouter()
+        router.control = fake
+        _ = router.handle(method: "POST", path: "/v1/timers", body: Data(#"{"name":"Doors","mode":"until","until":"tomorrow"}"#.utf8))
+        XCTAssertTrue(fake.startedTimer.isEmpty)
+        _ = router.handle(method: "POST", path: "/v1/timers", body: Data(#"{"name":"Doors","mode":"until","until":"2026-12-01T05:59:00.000Z"}"#.utf8))
+        XCTAssertEqual(fake.startedTimer["until"] as? String, "2026-12-01T05:59:00Z")
+        _ = router.handle(method: "POST", path: "/v1/build/items", body: Data(#"{"title":"Welcome","type":" SONG "}"#.utf8))
+        _ = router.handle(method: "POST", path: "/v1/build/items", body: Data(#"{"title":"Welcome","type":"banana"}"#.utf8))
+        XCTAssertEqual(fake.addedItems, ["song", "announcement"])
+    }
 }
 
 final class MultitrackTests: XCTestCase {
@@ -422,6 +450,8 @@ private final class FakeControl: ShowControl {
     var steps: [Int] = []
     var sections: [String] = []
     var addedOutput: [String: Any] = [:]
+    var startedTimer: [String: Any] = [:]
+    var addedItems: [String] = []
     func apiStepItem(_ step: Int) -> Bool { steps.append(step); return step > 0 }
     func apiGoToSection(_ name: String) -> Bool { sections.append(name); return name == "Chorus" }
     func apiStatus() -> [String: Any] { [:] }
@@ -433,6 +463,8 @@ private final class FakeControl: ShowControl {
     func apiClearAll() {}
     func apiOutputs() -> [[String: Any]] { [] }
     func apiAddOutput(_ body: [String: Any]) throws -> [String: Any] { addedOutput = body; return [:] }
+    func apiStartTimer(_ body: [String: Any]) { startedTimer = body }
+    func apiAddItem(title: String, type: String) { addedItems.append(type) }
     func apiRemoveOutput(_ id: UUID) {}
     func apiApplyPreset(output: UUID, name: String) throws {}
     func apiPresets() -> [[String: Any]] { [] }

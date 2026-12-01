@@ -41,6 +41,12 @@ const { timerClearKeyRequest } = require('./timer-clear-key.js')
 const { itemStepKeyRequest } = require('./item-step-key.js')
 const { audioTitle } = require('./audio-title.js')
 const { inputTitle } = require('./input-title.js')
+const { sectionKeyRequest } = require('./section-key.js')
+const { cameraKeyRequest } = require('./camera-key.js')
+const { ndiTitle } = require('./ndi-title.js')
+const { cpuTitle } = require('./cpu-title.js')
+const { previewTitle } = require('./preview-title.js')
+const { checklistTitle } = require('./checklist-title.js')
 
 const STATUS_ACTION = 'com.quincyowen.presentation.status'
 const TIMER_ACTION = 'com.quincyowen.presentation.timerdisplay'
@@ -48,15 +54,19 @@ const TRANSPORT_ACTION = 'com.quincyowen.presentation.transport'
 const COUNTER_ACTION = 'com.quincyowen.presentation.counter'
 const LIVE_ACTION = 'com.quincyowen.presentation.livetitle'
 const STATUS_TITLES = {
-	'com.quincyowen.presentation.audiotitle': audioTitle,
-	'com.quincyowen.presentation.inputtitle': inputTitle,
+	'com.quincyowen.presentation.audiotitle': ['/v1/status', audioTitle],
+	'com.quincyowen.presentation.inputtitle': ['/v1/status', inputTitle],
+	'com.quincyowen.presentation.ndititle': ['/v1/status', ndiTitle],
+	'com.quincyowen.presentation.cputitle': ['/v1/status', cpuTitle],
+	'com.quincyowen.presentation.previewtitle': ['/v1/live', previewTitle],
+	'com.quincyowen.presentation.checklisttitle': ['/v1/checklist', checklistTitle],
 }
 const TOGGLE_PATHS = {
 	'com.quincyowen.presentation.loop': '/v1/transport/loop',
 	'com.quincyowen.presentation.vamp': '/v1/transport/vamp',
 	'com.quincyowen.presentation.immediate': '/v1/transport/immediate',
 }
-const KEY_REQUESTS = [goKeyRequest, clearLayerKeyRequest, stageMessageKeyRequest, lookKeyRequest, cueKeyRequest, jumpKeyRequest, propKeyRequest, layerTextKeyRequest, timerKeyRequest, workspaceKeyRequest, itemKeyRequest, colorKeyRequest, scriptureKeyRequest, autoAdvanceKeyRequest, inputKeyRequest, maskKeyRequest, transitionKeyRequest, messageKeyRequest, audioKeyRequest, audioDeviceKeyRequest, sundayLockKeyRequest, timerClearKeyRequest, itemStepKeyRequest]
+const KEY_REQUESTS = [goKeyRequest, clearLayerKeyRequest, stageMessageKeyRequest, lookKeyRequest, cueKeyRequest, jumpKeyRequest, propKeyRequest, layerTextKeyRequest, timerKeyRequest, workspaceKeyRequest, itemKeyRequest, colorKeyRequest, scriptureKeyRequest, autoAdvanceKeyRequest, inputKeyRequest, maskKeyRequest, transitionKeyRequest, messageKeyRequest, audioKeyRequest, audioDeviceKeyRequest, sundayLockKeyRequest, timerClearKeyRequest, itemStepKeyRequest, sectionKeyRequest, cameraKeyRequest]
 const args = parseArgs(process.argv.slice(2))
 const port = args.port
 const uuid = args.pluginUUID
@@ -107,8 +117,12 @@ async function pollStatus() {
 		for (const [context, name] of timerContexts) send(setTitleMessage(context, timerTitle(timers, name)))
 	}
 	if (statusTitleContexts.size > 0) {
-		const status = await getJSON('/v1/status')
-		for (const [context, action] of statusTitleContexts) send(setTitleMessage(context, STATUS_TITLES[action](status)))
+		const fetched = new Map()
+		for (const [context, action] of statusTitleContexts) {
+			const [path, title] = STATUS_TITLES[action]
+			if (!fetched.has(path)) fetched.set(path, await getJSON(path))
+			send(setTitleMessage(context, title(fetched.get(path))))
+		}
 	}
 	if (toggleContexts.size > 0 || transportContexts.size > 0) {
 		const json = await getJSON('/v1/transport')

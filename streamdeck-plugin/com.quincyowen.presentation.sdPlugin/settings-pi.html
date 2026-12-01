@@ -29,6 +29,8 @@
 			[P + 'sundaylock']: [{ key: 'mode', label: 'Lock', choices: ['on', 'off'], fallback: 'on' }],
 			[P + 'timerclear']: [{ key: 'name', label: 'Timer name', fallback: 'Sermon' }],
 			[P + 'itemstep']: [{ key: 'direction', label: 'Direction', choices: ['next', 'previous'], fallback: 'next' }],
+			[P + 'section']: [{ key: 'section', label: 'Section name', fallback: 'Chorus' }],
+			[P + 'camera']: [{ key: 'device', label: 'Camera device id', fallback: '' }, { key: 'name', label: 'Label (optional)', fallback: '' }],
 			[P + 'mask']: [{ key: 'enabled', label: 'On', type: 'checkbox', fallback: true }, { key: 'inset', label: 'Inset (0-0.4)', type: 'number', fallback: 0.08 }],
 		}
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {

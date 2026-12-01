@@ -609,6 +609,92 @@
           "Image": "icon"
         }
       ]
+    },
+    {
+      "Name": "Go to section",
+      "UUID": "com.quincyowen.presentation.section",
+      "Icon": "icon",
+      "Tooltip": "Jump to a section (Verse 1, Chorus...) in the live item",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "Live camera",
+      "UUID": "com.quincyowen.presentation.camera",
+      "Icon": "icon",
+      "Tooltip": "Put a camera on the live input layer",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ],
+      "PropertyInspectorPath": "settings-pi.html"
+    },
+    {
+      "Name": "NDI receivers",
+      "UUID": "com.quincyowen.presentation.ndititle",
+      "Icon": "icon",
+      "Tooltip": "Shows how many NDI receivers are connected",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Next slide",
+      "UUID": "com.quincyowen.presentation.previewtitle",
+      "Icon": "icon",
+      "Tooltip": "Shows the item and section in preview",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "Checklist",
+      "UUID": "com.quincyowen.presentation.checklisttitle",
+      "Icon": "icon",
+      "Tooltip": "Shows Ready or how many pre-service checks are failing",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
+    },
+    {
+      "Name": "App CPU",
+      "UUID": "com.quincyowen.presentation.cputitle",
+      "Icon": "icon",
+      "Tooltip": "Shows the app CPU use",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icon"
+        }
+      ]
     }
   ]
 }

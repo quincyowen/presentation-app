@@ -165,8 +165,7 @@ extension Engine {
             let seconds = body["seconds"] as? Double ?? Double(body["seconds"] as? Int ?? 0)
             var until: Date?
             if let text = body["until"] as? String {
-                let formatter = ISO8601DateFormatter()
-                until = formatter.date(from: text)
+                until = UntilDate.parse(text)
             }
             self.startTimer(name: name, mode: mode, seconds: seconds, until: until)
         }

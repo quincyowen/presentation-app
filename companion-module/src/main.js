@@ -41,6 +41,10 @@ import { outputPresetRequest } from './preset-request.js'
 import { inputSourceRequest } from './input-source-request.js'
 import { hexColorRequest } from './hex-color-request.js'
 import { cameraInputRequest } from './camera-input-request.js'
+import { cameraChoices } from './camera-choices.js'
+import { inputVariables } from './input-vars.js'
+import { ndiVariables } from './ndi-vars.js'
+import { cpuVariables } from './cpu-vars.js'
 import { deleteItemRequest } from './delete-item-request.js'
 import { planningSyncRequest } from './planning-sync-request.js'
 import { audioRequest } from './audio-request.js'
@@ -60,6 +64,10 @@ const simpleActions = {
 	transport_stop: { name: 'Stop tracks', request: () => post('/v1/transport/stop') },
 	next_item: { name: 'Next plan item', request: () => itemStepRequest('next') },
 	previous_item: { name: 'Previous plan item', request: () => itemStepRequest('previous') },
+}
+
+function allStatusVariables(status) {
+	return { ...statusVariables(status), ...inputVariables(status), ...ndiVariables(status), ...cpuVariables(status) }
 }
 
 const BASE_VARIABLES = [
@@ -91,6 +99,13 @@ const BASE_VARIABLES = [
 	{ variableId: 'stage_message', name: 'Stage message' },
 	{ variableId: 'input_name', name: 'Live input name' },
 	{ variableId: 'input_connected', name: 'Live input connected (yes/no)' },
+	{ variableId: 'input_latency_ms', name: 'Live input latency (ms)' },
+	{ variableId: 'input_dropped', name: 'Live input dropped frames' },
+	{ variableId: 'input_quality', name: 'Live input NDI quality' },
+	{ variableId: 'ndi_connections', name: 'NDI receivers connected' },
+	{ variableId: 'ndi_unwatched', name: 'NDI outputs nobody is watching' },
+	{ variableId: 'cpu_app', name: 'App CPU' },
+	{ variableId: 'cpu_system', name: 'System CPU' },
 ]
 
 const CHECKLIST_EVERY = 5
@@ -118,9 +133,10 @@ class PresentationInstance extends InstanceBase {
 		this.timers = []
 		this.presets = []
 		this.sources = []
+		this.cameras = []
 		this.displays = displaySummary(null)
 		this.timersJSON = null
-		this.statusVars = statusVariables(null)
+		this.statusVars = allStatusVariables(null)
 	}
 
 	async init(config) {
@@ -135,8 +151,8 @@ class PresentationInstance extends InstanceBase {
 	}
 
 	async loadChoices() {
-		const paths = ['/v1/cues', '/v1/workspaces', '/v1/audio/devices', '/v1/outputs', '/v1/timers', '/v1/presets', '/v1/inputs/sources']
-		const [cues, workspaces, devices, outputs, timers, presets, sources] = await Promise.all(paths.map((path) => this.getJSON(path).catch(() => null)))
+		const paths = ['/v1/cues', '/v1/workspaces', '/v1/audio/devices', '/v1/outputs', '/v1/timers', '/v1/presets', '/v1/inputs/sources', '/v1/inputs/cameras']
+		const [cues, workspaces, devices, outputs, timers, presets, sources, cameras] = await Promise.all(paths.map((path) => this.getJSON(path).catch(() => null)))
 		this.cues = cueChoices(cues)
 		this.workspaces = workspaceChoices(workspaces)
 		this.audioDevices = audioDeviceChoices(devices)
@@ -144,6 +160,7 @@ class PresentationInstance extends InstanceBase {
 		this.timers = timerChoices(timers)
 		this.presets = presetChoices(presets)
 		this.sources = sourceChoices(sources)
+		this.cameras = cameraChoices(cameras)
 		this.setActionDefinitions(this.actionDefinitions())
 	}
 
@@ -237,7 +254,7 @@ class PresentationInstance extends InstanceBase {
 			{ type: 'dropdown', id: 'source', label: 'Source', default: this.sources[0]?.id ?? '', choices: this.sources, allowCustom: true },
 			{ type: 'dropdown', id: 'bandwidth', label: 'Quality', default: 'full', choices: [{ id: 'full', label: 'Full' }, { id: 'low', label: 'Low (preview)' }] },
 		], (o) => inputSourceRequest(o.source, o.bandwidth))
-		define('live_camera', 'Live input: camera', [textOption('device', 'Camera device id'), textOption('name', 'Label (optional)')], (o) => cameraInputRequest(o.device, o.name))
+		define('live_camera', 'Live input: camera', [{ type: 'dropdown', id: 'device', label: 'Camera', default: this.cameras[0]?.id ?? '', choices: this.cameras, allowCustom: true }, textOption('name', 'Label (optional)')], (o) => cameraInputRequest(o.device, o.name))
 		define('show_scripture', 'Show scripture', [textOption('reference', 'Reference', 'jn 3 16-18')], (o) => scriptureRequest(o.reference))
 		define('show_message', 'Show message template', [
 			textOption('template', 'Template', 'Parent of {child}, please come to the nursery'),
@@ -389,7 +406,7 @@ class PresentationInstance extends InstanceBase {
 			}
 			this.liveState = parseLive(live)
 			this.timersJSON = timers
-			this.statusVars = statusVariables(status)
+			this.statusVars = allStatusVariables(status)
 			this.dropped = totalDropped(outputs)
 			const timerValues = timerVariables(timers)
 			const timerIds = Object.keys(timerValues).join(',')
