@@ -214,12 +214,12 @@ public final class ControlRouter {
                 return .ok(["timers": control.apiStatus()["timers"] ?? []])
             }
             if method == "POST" && segments == ["v1", "messages"] {
-                let fields = json["fields"] as? [String: String] ?? [:]
+                let fields = MessageFields.clean(json["fields"])
                 control.apiShowFilledMessage(template: json["template"] as? String ?? json["text"] as? String ?? "", fields: fields)
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "props"] {
-                control.apiShowProp(json["name"] as? String ?? "")
+                control.apiShowProp(APIText.clean(json["name"]))
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "stage", "message"] {
@@ -230,7 +230,7 @@ public final class ControlRouter {
             if method == "POST" && segments == ["v1", "transport", "play"] { control.apiTransportPlay(); return .ok(control.apiTransport()) }
             if method == "POST" && segments == ["v1", "transport", "stop"] { control.apiTransportStop(); return .ok(control.apiTransport()) }
             if method == "POST" && segments == ["v1", "transport", "jump"] {
-                control.apiTransportJump(section: json["section"] as? String ?? "", immediate: APIFlag.value(json["immediate"], fallback: false))
+                control.apiTransportJump(section: APIText.clean(json["section"]), immediate: APIFlag.value(json["immediate"], fallback: false))
                 return .ok(control.apiTransport())
             }
             if method == "POST" && segments == ["v1", "transport", "loop"] {
@@ -268,7 +268,7 @@ public final class ControlRouter {
             }
             if method == "GET" && segments == ["v1", "audio", "devices"] { return .ok(["devices": control.apiAudioDevices()]) }
             if method == "POST" && segments == ["v1", "audio", "device"] {
-                control.apiSetAudioDevice(UInt32(intValue(json["id"]) ?? 0))
+                control.apiSetAudioDevice(AudioDeviceNumber.clean(intValue(json["id"])))
                 return .ok(["devices": control.apiAudioDevices()])
             }
             if method == "GET" && segments == ["v1", "cues"] {
@@ -279,15 +279,16 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "items" && segments[3] == "go" {
-                control.apiGoToItem(intValue(segments[2]) ?? 0)
+                guard let item = ItemNumber.parse(segments[2]) else { return .error(400, "Bad item number") }
+                control.apiGoToItem(item)
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "scripture"] {
-                try control.apiShowScripture(json["reference"] as? String ?? "")
+                try control.apiShowScripture(APIText.clean(json["reference"]))
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "look"] {
-                try control.apiPickLook(json["name"] as? String ?? "")
+                try control.apiPickLook(APIText.clean(json["name"]))
                 return .ok(control.apiOutputs())
             }
             if method == "POST" && segments == ["v1", "sunday-lock"] {
@@ -318,11 +319,14 @@ public final class ControlRouter {
                 return .ok(["workspaces": WorkspaceCatalog.examples.map { ["slug": $0.slug, "name": $0.name] }])
             }
             if method == "POST" && segments.count == 3 && segments[0] == "v1" && segments[1] == "workspaces" {
+                guard WorkspaceSlug.isValid(segments[2]) else { return .error(400, "Bad workspace id") }
                 control.apiSwitchWorkspace(segments[2])
                 return .ok(["slug": segments[2]])
             }
             if method == "POST" && segments == ["v1", "sources", "planning-app", "sync"] {
-                control.apiSyncPlanningApp(json["url"] as? String ?? "")
+                let url = APIText.clean(json["url"])
+                guard PlanningURL.isValid(url) else { return .error(400, "Bad planning link") }
+                control.apiSyncPlanningApp(url)
                 return .ok(["started": true])
             }
             if method == "POST" && segments == ["v1", "pending", "accept"] {
@@ -330,11 +334,13 @@ public final class ControlRouter {
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "export", "pdf"] {
-                try control.apiExportPDF(json["path"] as? String ?? "")
-                return .ok(["path": json["path"] as? String ?? ""])
+                let path = APIText.clean(json["path"])
+                guard PDFPath.isAllowed(path) else { return .error(400, "Bad PDF path") }
+                try control.apiExportPDF(path)
+                return .ok(["path": path])
             }
             if method == "POST" && segments == ["v1", "import"] {
-                try control.apiImportFile(json["path"] as? String ?? "")
+                try control.apiImportFile(APIText.clean(json["path"]))
                 return .ok(control.apiLive())
             }
             if method == "GET" && segments == ["v1", "plugins"] { return .ok(["plugins": control.apiPlugins()]) }
