@@ -5,7 +5,7 @@ import IOSurface
 import PresentationCore
 
 enum TextRasterizer {
-    static func render(surface: IOSurface, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, imagePath: String? = nil) {
+    static func render(surface: IOSurface, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, imagePath: String? = nil, imageX: Double? = nil, imageY: Double? = nil, imageScale: Double? = nil, imageOpacity: Double = 1) {
         let width = surface.width
         let height = surface.height
         guard width > 0, height > 0 else { return }
@@ -48,8 +48,15 @@ enum TextRasterizer {
             drawBlock(capped, reference: nil, style: style, in: context, rect: card.insetBy(dx: 36, dy: 24), referenceAtBottom: false)
         case .overlay:
             if let imagePath, let image = NSImage(contentsOfFile: imagePath) {
-                let box = CGRect(x: CGFloat(width) * 0.3, y: CGFloat(height) * 0.25, width: CGFloat(width) * 0.4, height: CGFloat(height) * 0.5)
-                drawImage(image, in: context, bounds: box)
+                let box: CGRect
+                if let imageScale {
+                    let widthF = CGFloat(width)
+                    let heightF = CGFloat(height)
+                    box = CGRect(x: widthF * CGFloat(imageX ?? 0), y: heightF * CGFloat(imageY ?? 0), width: widthF * CGFloat(imageScale), height: heightF * CGFloat(imageScale))
+                } else {
+                    box = CGRect(x: CGFloat(width) * 0.3, y: CGFloat(height) * 0.25, width: CGFloat(width) * 0.4, height: CGFloat(height) * 0.5)
+                }
+                drawFitted(image, in: context, bounds: box, opacity: CGFloat(imageOpacity), matte: imageScale == nil)
                 return
             }
             let chip = CGRect(x: CGFloat(width) - 360, y: 36, width: 320, height: 84)
@@ -114,6 +121,23 @@ enum TextRasterizer {
             size -= 2
         }
         return floor
+    }
+
+    private static func drawFitted(_ image: NSImage, in context: CGContext, bounds: CGRect, opacity: CGFloat, matte: Bool) {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
+        guard imageSize.width > 0, imageSize.height > 0, bounds.width > 0, bounds.height > 0 else { return }
+        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        let fitted = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        let origin = CGPoint(x: bounds.minX + (bounds.width - fitted.width) / 2, y: bounds.minY + (bounds.height - fitted.height) / 2)
+        context.saveGState()
+        context.setAlpha(max(0, min(1, opacity)))
+        if matte {
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.fill(bounds)
+        }
+        context.draw(cgImage, in: CGRect(origin: origin, size: fitted))
+        context.restoreGState()
     }
 
     private static func drawImage(_ image: NSImage, in context: CGContext, bounds: CGRect) {

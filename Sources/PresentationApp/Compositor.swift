@@ -369,14 +369,23 @@ final class Compositor {
         let video = frame.backgroundMediaPath.map(MediaKind.isVideo) == true
         let slideVideo = frame.slideImagePath.map(MediaKind.isVideo) == true && !frame.slideCleared
         if video, !slideVideo, let path = frame.backgroundMediaPath {
-            media?.play(path: path)
+            let playing = !frame.backgroundStill && frame.backgroundTransport == "playing"
+            media?.apply(
+                path: path,
+                loop: frame.backgroundLoop,
+                trimStart: frame.backgroundTrimStart,
+                trimEnd: frame.backgroundTrimEnd,
+                position: frame.backgroundPosition,
+                playing: playing,
+                scale: MediaScale(rawValue: frame.backgroundScale) ?? .fill
+            )
             _ = media?.blit(into: backgroundSurface)
             return
         }
-        let token = "\(frame.screen.r),\(frame.screen.g),\(frame.screen.b)|\(frame.background.r),\(frame.background.g),\(frame.background.b)|\(frame.backgroundMediaPath ?? "")"
+        let token = "\(frame.screen.r),\(frame.screen.g),\(frame.screen.b)|\(frame.background.r),\(frame.background.g),\(frame.background.b)|\(frame.backgroundMediaPath ?? "")|\(frame.backgroundScale)"
         guard token != backgroundToken else { return }
         backgroundToken = token
-        BackgroundCanvas.draw(surface: backgroundSurface, top: frame.screen, bottom: frame.background, imagePath: frame.backgroundMediaPath)
+        BackgroundCanvas.draw(surface: backgroundSurface, top: frame.screen, bottom: frame.background, imagePath: frame.backgroundMediaPath, scale: MediaScale(rawValue: frame.backgroundScale) ?? .fill)
     }
 
     private func updateText(_ frame: RenderSnapshot) {
@@ -407,13 +416,17 @@ final class Compositor {
             hook: frame.transitions[.announcements] ?? .cut
         )
         overlay.update(
-            token: frame.overlayCleared ? "cleared" : "\(frame.overlay)|\(frame.logoImagePath ?? "")",
+            token: frame.overlayCleared ? "cleared" : "\(frame.overlay)|\(frame.logoImagePath ?? "")|\(frame.logoX)|\(frame.logoY)|\(frame.logoScale)|\(frame.logoOpacity)",
             lines: frame.overlayCleared ? [] : [frame.overlay],
             reference: nil,
             style: styles.overlay,
             role: .overlay,
             hook: frame.transitions[.overlay] ?? .cut,
-            imagePath: frame.overlayCleared ? nil : frame.logoImagePath
+            imagePath: frame.overlayCleared ? nil : frame.logoImagePath,
+            imageX: frame.logoX,
+            imageY: frame.logoY,
+            imageScale: frame.logoScale,
+            imageOpacity: frame.logoOpacity
         )
         message.update(
             token: frame.messageCleared ? "cleared" : frame.message,
@@ -647,13 +660,13 @@ private final class TextPair {
         previousSurface = second.surface
     }
 
-    func update(token: String, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, hook: TransitionHook, imagePath: String? = nil) {
+    func update(token: String, lines: [String], reference: String?, style: ContentStyle, role: RasterRole, hook: TransitionHook, imagePath: String? = nil, imageX: Double? = nil, imageY: Double? = nil, imageScale: Double? = nil, imageOpacity: Double = 1) {
         kind = hook.kind
         duration = hook.duration
         guard token != self.token else { return }
         swap(&current, &previous)
         swap(&currentSurface, &previousSurface)
-        TextRasterizer.render(surface: currentSurface, lines: lines, reference: reference, style: style, role: role, imagePath: imagePath)
+        TextRasterizer.render(surface: currentSurface, lines: lines, reference: reference, style: style, role: role, imagePath: imagePath, imageX: imageX, imageY: imageY, imageScale: imageScale, imageOpacity: imageOpacity)
         started = CACurrentMediaTime()
         self.token = token
     }

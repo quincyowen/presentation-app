@@ -73,10 +73,11 @@ enum BoothBuilder {
         return (.black, .black)
     }
 
-    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil) -> AudienceModel {
+    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil, placement: LogoPlacement? = nil, backgroundScale: String = "fill") -> AudienceModel {
         let colors = background(in: catalog)
         let blackout = LayerKind.stackOrder.allSatisfy { session.cleared.contains($0) }
         let slide = session.liveSlide
+        let look = placement ?? .legacyCenter
         return AudienceModel(
             lines: slide?.lines ?? [],
             reference: slide?.reference ?? "",
@@ -88,6 +89,12 @@ enum BoothBuilder {
             logoText: catalog.organizationName,
             logoImagePath: session.showingLogo ? logoPath : nil,
             backgroundImagePath: blackout ? nil : backgroundPath,
+            logoX: look.x,
+            logoY: look.y,
+            logoScale: look.scale,
+            logoOpacity: look.opacity,
+            logoFade: session.showingLogo ? look.fadeIn : look.fadeOut,
+            backgroundScale: backgroundScale,
             blackout: blackout,
             placeholder: ""
         )
@@ -139,6 +146,10 @@ struct BoothScreen: View {
     var onScripture: (String) -> Void = { _ in }
     var onDropItem: (Int, [URL]) -> Void = { _, _ in }
     var onDropSlide: (Int, [URL]) -> Void = { _, _ in }
+    var logoTitle: String = "Logo"
+    var logoChoices: [BoothChoice] = []
+    var logoChoice: String = ""
+    var onLogoChoice: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -313,7 +324,12 @@ struct BoothScreen: View {
             Spacer(minLength: 8)
             clearButton("Clear Words", action: onClearWords)
             clearButton("Clear Background", action: onClearBackground)
-            clearButton("Logo", action: onLogo)
+            VStack(spacing: 1) {
+                clearButton(logoTitle, action: onLogo)
+                Text("L")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             clearButton("Clear All", action: onClearAll)
         }
         .padding(.horizontal, 12)
@@ -354,6 +370,9 @@ struct BoothScreen: View {
         HStack(spacing: 16) {
             choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
             choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
+            if !logoChoices.isEmpty {
+                choiceRow(title: "Logo", choices: logoChoices, selected: logoChoice, action: onLogoChoice)
+            }
             TextField("John 3:16-18", text: scriptureText)
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 180)

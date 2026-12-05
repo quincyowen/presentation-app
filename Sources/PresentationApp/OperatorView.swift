@@ -17,6 +17,8 @@ struct OperatorView: View {
             header
             if mode == "Library" {
                 LibraryView(engine: engine)
+            } else if mode == "Media" {
+                MediaBinView(engine: engine, currentItem: currentItem)
             } else {
                 BoothScreen(
                     organization: engine.plan.organizationName,
@@ -25,7 +27,7 @@ struct OperatorView: View {
                     items: BoothBuilder.items(catalog: engine.catalog, currentItem: currentItem),
                     itemTitle: currentSlide?.itemTitle ?? "",
                     thumbs: BoothBuilder.thumbs(plan: engine.plan, item: currentItem, liveIndex: engine.liveIndex),
-                    live: BoothBuilder.liveModel(catalog: engine.catalog, session: session, backgroundPath: engine.liveBackgroundPath(), logoPath: engine.catalog.logoPath),
+                    live: pictureModel(session: session),
                     upcoming: nextModel,
                     slidePosition: slidePosition,
                     audienceChoices: audienceChoices,
@@ -38,7 +40,7 @@ struct OperatorView: View {
                     onNext: { engine.next() },
                     onClearWords: { engine.clearWords() },
                     onClearBackground: { engine.clearBackground() },
-                    onLogo: { engine.clearToLogo() },
+                    onLogo: { engine.toggleLogo() },
                     onClearAll: { engine.clearAll() },
                     onAudience: { chooseAudience($0) },
                     onBackground: { engine.selectBackground(id: $0) },
@@ -55,7 +57,14 @@ struct OperatorView: View {
                         guard let url = urls.first else { return }
                         engine.importMedia(urls: [url])
                         if let path = engine.catalog.media?.last?.path { engine.assignMedia(path: path, toSlide: index) }
-                    }
+                    },
+                    logoTitle: engine.showingLogo ? "Hide logo" : "Logo",
+                    logoChoices: engine.bin.logos.logos.isEmpty ? [] : [
+                        BoothChoice(id: LogoPreset.fullScreen.rawValue, title: "Full screen"),
+                        BoothChoice(id: LogoPreset.cornerBug.rawValue, title: "Corner"),
+                    ],
+                    logoChoice: engine.bin.logos.active?.placement.preset.rawValue ?? "",
+                    onLogoChoice: { engine.useLogoPreset($0) }
                 )
             }
         }
@@ -88,9 +97,10 @@ struct OperatorView: View {
             Picker("Mode", selection: $mode) {
                 Text("Show").tag("Show")
                 Text("Library").tag("Library")
+                Text("Media").tag("Media")
             }
             .pickerStyle(.segmented)
-            .frame(width: 220)
+            .frame(width: 280)
             Button("Setup") { showSetup = true }
                 .buttonStyle(.bordered)
         }
@@ -117,7 +127,18 @@ struct OperatorView: View {
     }
 
     private var liveModel: AudienceModel {
-        BoothBuilder.liveModel(catalog: engine.catalog, session: session)
+        pictureModel(session: session)
+    }
+
+    private func pictureModel(session: OperatorSession) -> AudienceModel {
+        BoothBuilder.liveModel(
+            catalog: engine.catalog,
+            session: session,
+            backgroundPath: engine.liveBackgroundPath(),
+            logoPath: engine.catalog.logoPath,
+            placement: engine.logoPlacement,
+            backgroundScale: engine.liveMediaItem()?.settings.scale.rawValue ?? "fill"
+        )
     }
 
     private var nextModel: AudienceModel {
@@ -126,7 +147,8 @@ struct OperatorView: View {
 
     private var audienceToken: String {
         let cleared = engine.cleared.map(\.rawValue).sorted().joined(separator: ",")
-        return "\(engine.liveIndex)|\(engine.plan.slides.count)|\(engine.showingLogo)|\(cleared)|\(engine.catalog.activeBackgroundID)"
+        let look = engine.logoPlacement
+        return "\(engine.liveIndex)|\(engine.plan.slides.count)|\(engine.showingLogo)|\(cleared)|\(engine.catalog.activeBackgroundID)|\(look.preset.rawValue)|\(look.x)|\(look.y)|\(look.scale)|\(look.opacity)|\(engine.catalog.logoPath ?? "")"
     }
 
     private var audienceChoices: [BoothChoice] {
@@ -186,6 +208,10 @@ struct OperatorView: View {
                 engine.clearAll()
                 return nil
             default:
+                if event.charactersIgnoringModifiers?.lowercased() == "l" {
+                    engine.toggleLogo()
+                    return nil
+                }
                 return event
             }
         }

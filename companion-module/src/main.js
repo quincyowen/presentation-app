@@ -51,6 +51,7 @@ import { audioRequest } from './audio-request.js'
 import { statusVariables } from './status-vars.js'
 import { itemStepRequest } from './item-step-request.js'
 import { timerOverrun } from './timer-overrun.js'
+import { listMedia, importMedia, setBackground, toggleLogo } from './media-actions.js'
 
 const post = (path) => ({ method: 'POST', path, body: {} })
 
@@ -296,6 +297,20 @@ class PresentationInstance extends InstanceBase {
 		define('audio', 'Audio bin', [{ type: 'dropdown', id: 'mode', label: 'Audio', default: 'play', choices: [{ id: 'play', label: 'Play' }, { id: 'bed', label: 'Play as bed' }, { id: 'stop', label: 'Stop' }] }], (o) => audioRequest(o.mode))
 		define('delete_item', 'Delete plan item', [textOption('id', 'Item id')], (o) => deleteItemRequest(o.id))
 		define('planning_sync', 'Sync plan from planning app', [textOption('url', 'Plan link (https://...)')], (o) => planningSyncRequest(o.url))
+		define('list_media', 'List media', [
+			textOption('query', 'Search'),
+			{ type: 'dropdown', id: 'kind', label: 'Type', default: 'all', choices: ['all', 'image', 'video', 'audio'].map((id) => ({ id, label: id })) },
+		], (o) => listMedia(o))
+		define('import_media', 'Import media', [
+			textOption('path', 'File or folder path'),
+			{ type: 'dropdown', id: 'role', label: 'Import as', default: 'media', choices: [{ id: 'media', label: 'Media' }, { id: 'logo', label: 'Logo' }] },
+		], (o) => importMedia(o.path, o.role))
+		define('set_background', 'Set background', [
+			textOption('id', 'Media id'),
+			numberOption('item', 'Service item index', 0, 0, 999),
+			textOption('slide', 'Slide id (optional)'),
+		], (o) => setBackground(o))
+		define('toggle_logo', 'Toggle logo', [], () => toggleLogo())
 		return definitions
 	}
 

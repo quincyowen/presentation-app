@@ -5,7 +5,7 @@ import IOSurface
 import PresentationCore
 
 enum BackgroundCanvas {
-    static func draw(surface: IOSurface, top: RGBAColor, bottom: RGBAColor, imagePath: String?) {
+    static func draw(surface: IOSurface, top: RGBAColor, bottom: RGBAColor, imagePath: String?, scale: MediaScale = .fill) {
         let width = surface.width
         let height = surface.height
         guard width > 0, height > 0 else { return }
@@ -25,11 +25,14 @@ enum BackgroundCanvas {
         let bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
         if let imagePath, !MediaKind.isVideo(imagePath), let image = NSImage(contentsOfFile: imagePath),
            let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
-            let scale = max(bounds.width / imageSize.width, bounds.height / imageSize.height)
-            let fitted = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
-            let origin = CGPoint(x: (bounds.width - fitted.width) / 2, y: (bounds.height - fitted.height) / 2)
-            context.draw(cgImage, in: CGRect(origin: origin, size: fitted))
+            let placed = MediaFit.placement(
+                contentWidth: Double(cgImage.width),
+                contentHeight: Double(cgImage.height),
+                canvasWidth: Double(width),
+                canvasHeight: Double(height),
+                scale: scale
+            )
+            context.draw(cgImage, in: CGRect(x: placed.x, y: placed.y, width: placed.width, height: placed.height))
             return
         }
         let steps = 64

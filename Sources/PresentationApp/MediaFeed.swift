@@ -3,6 +3,7 @@ import AVFoundation
 import CoreVideo
 import Foundation
 import IOSurface
+import PresentationCore
 import QuartzCore
 
 /// Plays a slide video with the audio muted. Frames are copied into the slide surface.
@@ -12,44 +13,91 @@ final class MediaFeed {
     private var output: AVPlayerItemVideoOutput?
     private var endObserver: NSObjectProtocol?
     private(set) var path = ""
+    private var scale: MediaScale = .fill
+    private var appliedToken = ""
+    private var loops = true
+    private var trimStartSeconds = 0.0
 
     func play(path: String) {
-        guard path != self.path else { return }
+        apply(path: path, loop: true, trimStart: 0, trimEnd: 0, position: 0, playing: true, scale: .fill)
+    }
+
+    /// Starts, pauses, or seeks a muted clip. Volume stays at zero.
+    func apply(path: String, loop: Bool, trimStart: Double, trimEnd: Double, position: Double, playing: Bool, scale: MediaScale) {
+        self.scale = scale
+        let token = "\(path)|\(loop)|\(trimStart)|\(trimEnd)|\(playing)|\(String(format: "%.3f", position))|\(scale.rawValue)"
+        guard token != appliedToken else { return }
+        appliedToken = token
         self.path = path
+        loops = loop
+        trimStartSeconds = max(0, trimStart)
         let url = URL(fileURLWithPath: path)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.path == path else { return }
-            if let endObserver = self.endObserver {
-                NotificationCenter.default.removeObserver(endObserver)
-                self.endObserver = nil
+            if self.player?.currentItem == nil || self.player?.currentItem?.asset as? AVURLAsset == nil {
+                self.openPlayer(url: url)
+            } else if let asset = self.player?.currentItem?.asset as? AVURLAsset, asset.url.path != url.path {
+                self.openPlayer(url: url)
             }
-            let item = AVPlayerItem(url: url)
-            let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
-            ])
-            item.add(output)
-            let player = AVPlayer(playerItem: item)
+            guard let player = self.player, let item = player.currentItem else { return }
+            let start = CMTime(seconds: max(0, trimStart), preferredTimescale: 600)
+            if trimEnd > trimStart {
+                item.forwardPlaybackEndTime = CMTime(seconds: trimEnd, preferredTimescale: 600)
+            } else {
+                item.forwardPlaybackEndTime = .invalid
+            }
+            let target = CMTime(seconds: max(trimStart, position), preferredTimescale: 600)
+            player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
             player.isMuted = true
             player.volume = 0
-            player.actionAtItemEnd = .none
-            self.endObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: item,
-                queue: .main
-            ) { [weak player] _ in
-                player?.seek(to: .zero)
-                player?.play()
+            if playing {
+                player.play()
+            } else {
+                player.pause()
+                if position <= 0 {
+                    player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero)
+                }
             }
-            self.lock.lock()
-            self.output = output
-            self.player = player
-            self.lock.unlock()
-            player.play()
         }
+    }
+
+    private func openPlayer(url: URL) {
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        let item = AVPlayerItem(url: url)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+        ])
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.volume = 0
+        player.actionAtItemEnd = .none
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self, weak player] _ in
+            guard let self, let player else { return }
+            let start = CMTime(seconds: self.trimStartSeconds, preferredTimescale: 600)
+            player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero)
+            if self.loops {
+                player.play()
+            } else {
+                player.pause()
+            }
+        }
+        lock.lock()
+        self.output = output
+        self.player = player
+        lock.unlock()
     }
 
     func stop() {
         path = ""
+        appliedToken = ""
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.lock.lock()
@@ -88,13 +136,29 @@ final class MediaFeed {
         let destinationWidth = surface.width
         let destinationHeight = surface.height
         guard destinationWidth > 0, destinationHeight > 0 else { return false }
+        let placed = MediaFit.placement(
+            contentWidth: Double(sourceWidth),
+            contentHeight: Double(sourceHeight),
+            canvasWidth: Double(destinationWidth),
+            canvasHeight: Double(destinationHeight),
+            scale: scale
+        )
         for y in 0..<destinationHeight {
-            let sourceY = min(sourceHeight - 1, y * sourceHeight / destinationHeight)
-            let sourceLine = source.advanced(by: sourceY * sourceRow).assumingMemoryBound(to: UInt8.self)
             let destinationLine = destination.advanced(by: y * destinationRow).assumingMemoryBound(to: UInt8.self)
+            let sampleY = (Double(y) + 0.5 - placed.y) / placed.height
             for x in 0..<destinationWidth {
-                let sourceX = min(sourceWidth - 1, x * sourceWidth / destinationWidth) * 4
                 let offset = x * 4
+                let sampleX = (Double(x) + 0.5 - placed.x) / placed.width
+                guard placed.width > 0, placed.height > 0, sampleX >= 0, sampleY >= 0, sampleX < 1, sampleY < 1 else {
+                    destinationLine[offset] = 0
+                    destinationLine[offset + 1] = 0
+                    destinationLine[offset + 2] = 0
+                    destinationLine[offset + 3] = 255
+                    continue
+                }
+                let sourceX = min(sourceWidth - 1, max(0, Int(sampleX * Double(sourceWidth)))) * 4
+                let sourceY = min(sourceHeight - 1, max(0, Int(sampleY * Double(sourceHeight))))
+                let sourceLine = source.advanced(by: sourceY * sourceRow).assumingMemoryBound(to: UInt8.self)
                 destinationLine[offset] = sourceLine[sourceX]
                 destinationLine[offset + 1] = sourceLine[sourceX + 1]
                 destinationLine[offset + 2] = sourceLine[sourceX + 2]

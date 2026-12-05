@@ -127,11 +127,19 @@ public enum AtomicFile {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let temp = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
         try data.write(to: temp, options: .atomic)
+        #if os(Linux)
+        // replaceItemAt on swift-corelibs can delete the destination and then fail.
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+        try FileManager.default.moveItem(at: temp, to: url)
+        #else
         if FileManager.default.fileExists(atPath: url.path) {
             _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
         } else {
             try FileManager.default.moveItem(at: temp, to: url)
         }
+        #endif
     }
 
     public static func write<T: Encodable>(_ value: T, to url: URL) throws {

@@ -167,9 +167,7 @@ public enum GradientFill {
 
 public enum MediaBin {
     public static func kind(for path: String) -> String {
-        let ext = (path as NSString).pathExtension.lowercased()
-        if ["mp4", "mov", "m4v"].contains(ext) { return "video" }
-        return "image"
+        LibraryMediaKind.detect(path)?.rawValue ?? "image"
     }
 
     /// Video used as a background or a slide never opens the speakers.
