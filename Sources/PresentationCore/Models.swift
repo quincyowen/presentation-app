@@ -88,6 +88,7 @@ public enum OutputKind: String, Codable, CaseIterable, Equatable {
     case window
     case decklink
     case aja
+    case airPlay
 
     public var title: String {
         switch self {
@@ -98,6 +99,7 @@ public enum OutputKind: String, Codable, CaseIterable, Equatable {
         case .window: return "Window"
         case .decklink: return "DeckLink SDI"
         case .aja: return "AJA SDI"
+        case .airPlay: return "AirPlay"
         }
     }
 }

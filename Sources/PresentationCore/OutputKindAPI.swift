@@ -1,16 +1,10 @@
 import Foundation
 
-// Written by the PC worker (pa10-swift-output-kind-api).
+// Written by the PC worker (pa10-swift-output-kind-api); AirPlay and the shared name table by the Mac worker (pa12-swift-airplay-output-kind).
 extension OutputKind {
 	public init(apiValue: String?) {
-		let text = (apiValue ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-		
-		if text == "ndi" {
-			self = .ndiFull
-		} else if text == "hx" || text == "hx3" {
-			self = .ndiHX3
-		} else if let caseValue = OutputKind.allCases.first(where: { $0.rawValue.lowercased() == text }) {
-			self = caseValue
+		if let name = OutputKindNames.canonical(apiValue), let kind = OutputKind(rawValue: name) {
+			self = kind
 		} else {
 			self = .ndiFull
 		}
