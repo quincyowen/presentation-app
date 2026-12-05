@@ -105,6 +105,8 @@ final class Engine: ObservableObject, ShowControl {
     private var timers: [Timer] = []
     private var shuttingDown = false
     private var autoLoopback = true
+    var pairingTokenStore = ""
+    var pairingCodeStore = ""
 
     init() throws {
         home = AppLocations.home()

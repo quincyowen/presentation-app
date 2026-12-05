@@ -1,5 +1,6 @@
 import Foundation
 import PresentationCore
+import Security
 
 extension Engine {
     func liveBackgroundPath() -> String? {
@@ -102,6 +103,35 @@ extension Engine {
             saveConfig()
             publishSnapshot()
             return ["id": id.uuidString, "layers": outputs[index].layers.map(\.rawValue)]
+        }
+    }
+
+    func pairingMaterial() -> (token: String, code: String) {
+        if !pairingTokenStore.isEmpty, !pairingCodeStore.isEmpty {
+            return (pairingTokenStore, pairingCodeStore)
+        }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let token = PairingToken.make(from: bytes) ?? ""
+        let code = PairingCode.make(from: bytes)
+        pairingTokenStore = token
+        pairingCodeStore = code
+        return (token, code)
+    }
+
+    func apiPlan() -> [String: Any] {
+        onMain { RemotePlanPayload.json(service: plan.title, organization: plan.organizationName, slides: plan.slides) }
+    }
+
+    func apiPairing() -> [String: Any] {
+        onMain {
+            let material = pairingMaterial()
+            return [
+                "code": material.code,
+                "display": PairingCode.display(material.code),
+                "token": material.token,
+                "port": controlPort,
+            ]
         }
     }
 
