@@ -33,6 +33,16 @@ final class RemoteAppTests: XCTestCase {
         XCTAssertEqual(SectionColorName.tone("Verse 1"), "verse")
     }
 
+    @MainActor
+    func testDiscoveryFillsTheBoothAddress() {
+        let session = RemoteSession(transport: StubTransport())
+        let service = BoothAnnouncement.service(name: "Presentation", host: "booth.local.", port: 8742)
+        session.noteDiscovery(service)
+        XCTAssertEqual(session.host, "booth.local")
+        XCTAssertEqual(session.portText, "8742")
+        XCTAssertEqual(session.status, "Found Presentation")
+    }
+
     func testPairingLinkRoundTrip() {
         var bytes = [UInt8](repeating: 7, count: 32)
         bytes[0] = 1

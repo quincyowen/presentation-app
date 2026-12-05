@@ -101,6 +101,7 @@ final class Engine: ObservableObject, ShowControl {
     private let audio = AudioLayerPlayer()
     private let windows = OutputWindows()
     private let server: ControlServer
+    let advertiser = BoothAdvertiser()
     private let router = ControlRouter()
     let log: FrameLog
     private var senders: [UUID: SenderSlot] = [:]
@@ -150,7 +151,8 @@ final class Engine: ObservableObject, ShowControl {
         let port = try server.start(preferredPort: UInt16(ProcessInfo.processInfo.environment["PRESENTATION_PORT"] ?? "8742") ?? 8742)
         controlPort = port
         try? "\(port)".write(to: runFile("port"), atomically: true, encoding: .utf8)
-        statusLine = "Control API on 127.0.0.1:\(port)"
+        advertiser.start(name: "Presentation", port: Int(port))
+        statusLine = "Control API on port \(port)"
         if !startupNotes.isEmpty {
             statusLine += " · " + startupNotes.joined(separator: " ")
         }
@@ -178,6 +180,7 @@ final class Engine: ObservableObject, ShowControl {
     func shutdown() {
         guard !shuttingDown else { return }
         shuttingDown = true
+        advertiser.stop()
         timers.forEach { $0.invalidate() }
         camera.stop()
         stage.close()

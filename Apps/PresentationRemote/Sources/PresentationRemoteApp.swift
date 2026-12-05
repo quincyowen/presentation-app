@@ -88,6 +88,7 @@ struct PadView: View {
 
 struct PairView: View {
     @EnvironmentObject private var session: RemoteSession
+    @State private var finder = RemoteFinder()
 
     var body: some View {
         ScrollView {
@@ -97,6 +98,12 @@ struct PairView: View {
                     .foregroundStyle(Booth.ink)
                 Text("Pair with the Mac booth, or open a demo service on this device.")
                     .foregroundStyle(.secondary)
+                if !session.discovered.isEmpty {
+                    ForEach(session.discovered, id: \.name) { service in
+                        Button(BonjourNames.display(service.name)) { session.noteDiscovery(service) }
+                            .buttonStyle(QuietButton())
+                    }
+                }
                 field("Mac address", text: $session.host)
                 field("Port", text: $session.portText)
                 field("Pairing code", text: $session.code)
@@ -108,13 +115,15 @@ struct PairView: View {
                 Text(session.status)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Text("AirPlay to a screen comes later. Pairing uses a pasted link today; the camera scan is for a later build.")
+                Text("The booth appears here when it is on this network. AirPlay to a screen comes later.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             .padding(24)
         }
         .background(Booth.canvas)
+        .onAppear { finder.start(session) }
+        .onDisappear { finder.stop() }
     }
 
     private func field(_ title: String, text: Binding<String>) -> some View {

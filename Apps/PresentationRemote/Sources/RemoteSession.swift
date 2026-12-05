@@ -28,6 +28,7 @@ final class RemoteSession: ObservableObject {
     @Published var stageDraft = ""
     @Published var selectedItem = 0
     @Published var phoneTab = 0
+    @Published var discovered: [BonjourService] = []
 
     private var client: RemoteClient?
     private let transport: RemoteTransport
@@ -62,6 +63,16 @@ final class RemoteSession: ObservableObject {
 
     func openStandalone() {
         loadDemo(presenting: true)
+    }
+
+    func noteDiscovery(_ service: BonjourService) {
+        discovered = BonjourDirectory.merge(discovered, adding: service)
+        guard let endpoint = BonjourEndpoint.make(from: service, token: nil) else { return }
+        if !paired {
+            host = endpoint.host
+            portText = String(endpoint.port)
+            status = "Found \(BonjourNames.display(service.name))"
+        }
     }
 
     func pair() {

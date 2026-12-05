@@ -42,6 +42,12 @@ targets:
           - HandoffPolicyText.swift
           - HandoffModels.swift
           - RemotePlan.swift
+          - BonjourNames.swift
+          - BonjourEndpoint.swift
+          - BonjourDirectory.swift
+          - BonjourTXT.swift
+          - BonjourTXTWriter.swift
+          - BoothAnnouncement.swift
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.quincyowen.presentation.remote
       TARGETED_DEVICE_FAMILY: "1,2"
