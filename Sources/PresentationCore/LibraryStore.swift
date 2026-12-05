@@ -72,7 +72,8 @@ public enum SafePath {
     public static func allowedRoot(_ url: URL) -> Bool {
         let path = url.standardizedFileURL.resolvingSymlinksInPath().path
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
-        let roots = [home, "/tmp", "/private/tmp", "/Volumes"]
+        let temporary = URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.resolvingSymlinksInPath().path
+        let roots = [home, temporary, "/tmp", "/private/tmp", "/Volumes"]
         return roots.contains { root in path == root || path.hasPrefix(root + "/") }
     }
 

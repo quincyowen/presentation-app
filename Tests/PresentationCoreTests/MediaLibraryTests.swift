@@ -1,3 +1,8 @@
+import AVFoundation
+import CoreGraphics
+import CoreVideo
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 @testable import PresentationCore
 
@@ -186,6 +191,47 @@ final class MediaLibraryStoreTests: XCTestCase {
         XCTAssertEqual(found.count, 1)
         XCTAssertEqual(found[0]["muted"] as? Bool, true)
     }
+
+    func testRealPhotoAndSilentClipKeepThumbnailDurationAndMute() throws {
+        let photo = root.appendingPathComponent("window.png")
+        let clip = root.appendingPathComponent("loop.mp4")
+        try writeSolidPNG(photo, width: 96, height: 64)
+        try writeSilentClip(clip, width: 64, height: 48, frames: 15)
+        let bin = MediaLibraryService(root: root.appendingPathComponent("library"), probe: AVMediaProbe())
+        let dropped = try bin.importURLs([photo, clip])
+        let imported = try XCTUnwrap(dropped["imported"] as? [[String: Any]])
+        XCTAssertEqual(imported.count, 2)
+        let still = try XCTUnwrap(bin.library.items.first { $0.kind == .image })
+        let video = try XCTUnwrap(bin.library.items.first { $0.kind == .video })
+        XCTAssertEqual(still.width, 96)
+        XCTAssertEqual(still.height, 64)
+        XCTAssertNotNil(still.thumbnailRelativePath)
+        let thumb = bin.store.root.appendingPathComponent(still.thumbnailRelativePath ?? "")
+        XCTAssertGreaterThan(try Data(contentsOf: thumb).count, 100)
+        XCTAssertGreaterThan(video.duration ?? 0, 0.4)
+        XCTAssertLessThan(video.duration ?? 0, 0.7)
+        XCTAssertEqual(video.width, 64)
+        XCTAssertEqual(video.height, 48)
+        XCTAssertNotNil(video.thumbnailRelativePath)
+        XCTAssertTrue(video.settings.muted)
+        XCTAssertTrue(video.settings.loop)
+        let fitted = try bin.updateSettings(id: video.id, patch: MediaSettingsPatch(loop: true, trimStart: 0.1, trimEnd: 0.4, scale: .fit))
+        XCTAssertEqual(fitted.settings.trimStart, 0.1, accuracy: 0.001)
+        XCTAssertEqual(fitted.settings.trimEnd ?? 0, 0.4, accuracy: 0.001)
+        XCTAssertEqual(fitted.settings.scale, .fit)
+        XCTAssertTrue(fitted.settings.loop)
+        XCTAssertTrue(fitted.settings.muted)
+        _ = try bin.importPaths([photo.path], role: "logo", trusted: true)
+        XCTAssertEqual(bin.library.logos.logos.count, 1)
+        _ = try bin.setLogoPreset("cornerBug")
+        let faded = try bin.setLogoFade(fadeIn: 0.6, fadeOut: 0.4)
+        XCTAssertEqual(faded.active?.placement.preset, .cornerBug)
+        XCTAssertEqual(faded.active?.placement.fadeIn ?? 0, 0.6, accuracy: 0.001)
+        XCTAssertEqual(faded.visible, false)
+        let shown = bin.setLogoVisible(true)
+        XCTAssertTrue(shown.visible)
+        XCTAssertEqual(shown.active?.placement.preset, .cornerBug)
+    }
 }
 
 final class MediaLibraryAPITests: XCTestCase {
@@ -276,6 +322,64 @@ final class MediaLibraryAPITests: XCTestCase {
         }
         XCTAssertEqual(toggle.first, APIRequest(method: "POST", path: "/v1/logo/toggle", body: .object([:])))
     }
+}
+
+private func writeSolidPNG(_ url: URL, width: Int, height: Int) throws {
+    guard let context = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ), let image = context.makeImage() else {
+        throw NSError(domain: "media", code: 1)
+    }
+    context.setFillColor(CGColor(red: 0.15, green: 0.35, blue: 0.7, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+        throw NSError(domain: "media", code: 2)
+    }
+    CGImageDestinationAddImage(destination, context.makeImage() ?? image, nil)
+    guard CGImageDestinationFinalize(destination) else { throw NSError(domain: "media", code: 3) }
+}
+
+private func writeSilentClip(_ url: URL, width: Int, height: Int, frames: Int) throws {
+    if FileManager.default.fileExists(atPath: url.path) {
+        try FileManager.default.removeItem(at: url)
+    }
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: width,
+        AVVideoHeightKey: height,
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: width,
+        kCVPixelBufferHeightKey as String: height,
+    ])
+    writer.add(input)
+    guard writer.startWriting() else { throw writer.error ?? NSError(domain: "media", code: 4) }
+    writer.startSession(atSourceTime: .zero)
+    var pixel: CVPixelBuffer?
+    CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &pixel)
+    guard let pixel else { throw NSError(domain: "media", code: 5) }
+    for index in 0..<frames {
+        while !input.isReadyForMoreMediaData {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        let time = CMTime(value: CMTimeValue(index), timescale: 30)
+        guard adaptor.append(pixel, withPresentationTime: time) else {
+            throw writer.error ?? NSError(domain: "media", code: 6)
+        }
+    }
+    input.markAsFinished()
+    let done = DispatchSemaphore(value: 0)
+    writer.finishWriting { done.signal() }
+    done.wait()
+    if writer.status != .completed { throw writer.error ?? NSError(domain: "media", code: 7) }
 }
 
 private func makeItem(id: String, name: String, kind: LibraryMediaKind, folderID: String? = nil) -> MediaItem {
