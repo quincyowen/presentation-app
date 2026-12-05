@@ -43,6 +43,20 @@ final class RemoteAppTests: XCTestCase {
         XCTAssertEqual(session.status, "Found Presentation")
     }
 
+    @MainActor
+    func testScannedQRFillsThePairingLink() {
+        let session = RemoteSession(transport: StubTransport())
+        var bytes = [UInt8](repeating: 6, count: 32)
+        bytes[0] = 9
+        let token = PairingToken.make(from: bytes) ?? ""
+        let link = RemotePairingLink.link(host: "192.168.1.20", port: 8742, token: token) ?? ""
+        XCTAssertTrue(session.acceptQR(link))
+        XCTAssertEqual(session.host, "192.168.1.20")
+        XCTAssertEqual(session.portText, "8742")
+        XCTAssertTrue(session.paired)
+        XCTAssertFalse(session.acceptQR("not a code"))
+    }
+
     func testPairingLinkRoundTrip() {
         var bytes = [UInt8](repeating: 7, count: 32)
         bytes[0] = 1

@@ -110,6 +110,8 @@ struct PairView: View {
                 field("Pairing link or QR text", text: $session.link)
                 Button("Pair") { session.pair() }
                     .buttonStyle(AmberButton())
+                Button("Scan QR code") { session.showScanner = true }
+                    .buttonStyle(QuietButton())
                 Button("Open demo service on this device") { session.openStandalone() }
                     .buttonStyle(QuietButton())
                 Text(session.status)
@@ -124,6 +126,7 @@ struct PairView: View {
         .background(Booth.canvas)
         .onAppear { finder.start(session) }
         .onDisappear { finder.stop() }
+        .sheet(isPresented: $session.showScanner) { QRScannerView() }
     }
 
     private func field(_ title: String, text: Binding<String>) -> some View {

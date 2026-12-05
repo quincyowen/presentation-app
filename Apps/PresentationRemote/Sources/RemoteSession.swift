@@ -29,6 +29,7 @@ final class RemoteSession: ObservableObject {
     @Published var selectedItem = 0
     @Published var phoneTab = 0
     @Published var discovered: [BonjourService] = []
+    @Published var showScanner = false
 
     private var client: RemoteClient?
     private let transport: RemoteTransport
@@ -73,6 +74,19 @@ final class RemoteSession: ObservableObject {
             portText = String(endpoint.port)
             status = "Found \(BonjourNames.display(service.name))"
         }
+    }
+
+    @discardableResult
+    func acceptQR(_ text: String) -> Bool {
+        guard let endpoint = RemotePairingLink.parse(text) else {
+            status = "That code is not a pairing link."
+            return false
+        }
+        link = text
+        host = endpoint.host
+        portText = String(endpoint.port)
+        connect(endpoint)
+        return true
     }
 
     func pair() {

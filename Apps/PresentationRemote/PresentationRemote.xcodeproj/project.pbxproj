@@ -27,6 +27,7 @@
 		8B9C0A79BDDD3F90658A6EF1 /* RemoteRetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4813ECE21A49D0B647CA040 /* RemoteRetry.swift */; };
 		90CEC41D02BA90AF0E873741 /* RemoteTimerRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CAA996FEAE4ECD14B1B5FE /* RemoteTimerRows.swift */; };
 		9C674FC42B5C8307D34D0C03 /* PairedDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3FC70A305F7FB311D2377A /* PairedDevices.swift */; };
+		A48C9C428E629FDF04F69A2E /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5247E439208450077C1F15A /* QRScannerView.swift */; };
 		A5274D01E2CCE95E89864464 /* BonjourTXTWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B477E7B9F264895719AE27D6 /* BonjourTXTWriter.swift */; };
 		AFCDE064BE727EAD94C0C15B /* RemoteGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F02B50D86639752FBD18A9D /* RemoteGrid.swift */; };
 		B95499902F178CDAFEF05040 /* SlideIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726B9728BFB74D7B928394DD /* SlideIndex.swift */; };
@@ -91,6 +92,7 @@
 		D6CED12FF12F31C20B04F109 /* RemoteAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAppTests.swift; sourceTree = "<group>"; };
 		D84F1FB9089D4752324E996C /* HandoffModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffModels.swift; sourceTree = "<group>"; };
 		DD5C9F0B5BF4EDDEC4FD3C9E /* BonjourNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BonjourNames.swift; sourceTree = "<group>"; };
+		E5247E439208450077C1F15A /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		EAD89871EE46C4C419DF4C2B /* RemoteMacroRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMacroRequest.swift; sourceTree = "<group>"; };
 		FE2CE4E8AC0D18C1FB16A574 /* RemoteAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAuth.swift; sourceTree = "<group>"; };
 		FF4FFABAA8D35BA81527411F /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -167,6 +169,7 @@
 			children = (
 				12AE7744438C9145542C993B /* DemoService.swift */,
 				82DBF7D13FF01180888CA9FC /* PresentationRemoteApp.swift */,
+				E5247E439208450077C1F15A /* QRScannerView.swift */,
 				B48AEE708DE0A5B31625DED9 /* RemoteFinder.swift */,
 				3A30C9D7201D0BDA72BE786E /* RemoteSession.swift */,
 			);
@@ -289,6 +292,7 @@
 				40FF98D9FB9584ADB7AC260C /* PairingCode.swift in Sources */,
 				285B935B07D402963F535CC1 /* PairingToken.swift in Sources */,
 				18DDBF06A1F8F85F91EB6231 /* PresentationRemoteApp.swift in Sources */,
+				A48C9C428E629FDF04F69A2E /* QRScannerView.swift in Sources */,
 				167FAA05A28BCFDF80F03296 /* RemoteAuth.swift in Sources */,
 				1202375A2E0F1FBBA195A90C /* RemoteClient.swift in Sources */,
 				0021174FB2FBADA01231A006 /* RemoteConnection.swift in Sources */,
@@ -327,12 +331,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGN_IDENTITY = "";
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Presentation;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -349,12 +349,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGN_IDENTITY = "";
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Presentation;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

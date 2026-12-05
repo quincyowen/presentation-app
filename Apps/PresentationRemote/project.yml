@@ -51,12 +51,8 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.quincyowen.presentation.remote
       TARGETED_DEVICE_FAMILY: "1,2"
-      GENERATE_INFOPLIST_FILE: YES
-      INFOPLIST_KEY_CFBundleDisplayName: Presentation
-      INFOPLIST_KEY_UILaunchScreen_Generation: YES
-      INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-      INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-      INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+      GENERATE_INFOPLIST_FILE: NO
+      INFOPLIST_FILE: Info.plist
       CODE_SIGNING_ALLOWED: NO
       CODE_SIGN_IDENTITY: ""
   PresentationRemoteTests:

@@ -8,6 +8,7 @@ struct OperatorView: View {
     @State private var mode = "Show"
     @State private var showAdd = false
     @State private var showSetup = false
+    @State private var showPairing = false
     @State private var audienceChoice = ""
     @State private var remoteNDI = ""
     @State private var scriptureDraft = "John 3:16-18"
@@ -81,6 +82,7 @@ struct OperatorView: View {
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showAdd) { AddOutputSheet(engine: engine) }
         .sheet(isPresented: $showSetup) { setupSheet }
+        .sheet(isPresented: $showPairing) { PairingSheet(engine: engine) }
         .onAppear {
             installKeys()
             audience.open()
@@ -109,6 +111,8 @@ struct OperatorView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 280)
+            Button("Pair phone") { showPairing = true }
+                .buttonStyle(.bordered)
             Button("Setup") { showSetup = true }
                 .buttonStyle(.bordered)
         }
