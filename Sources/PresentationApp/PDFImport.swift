@@ -10,15 +10,14 @@ enum PDFSlides {
         }
         try library.prepare()
         let itemID = UUID()
+        let images = try PDFPageImages.writePages(of: url, into: library.mediaDirectory)
         var slides: [PlanSlide] = []
-        for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
-            let image = page.thumbnail(of: NSSize(width: 1920, height: 1080), for: .mediaBox)
-            let file = library.mediaDirectory.appendingPathComponent("\(itemID.uuidString)-page-\(index + 1).png")
-            guard let tiff = image.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff),
-                  let png = rep.representation(using: .png, properties: [:]) else { continue }
-            try AtomicFile.write(png, to: file)
+        for (index, file) in images.enumerated() {
+            let stored = library.mediaDirectory.appendingPathComponent("\(itemID.uuidString)-page-\(index + 1).png")
+            if file != stored {
+                try? FileManager.default.removeItem(at: stored)
+                try FileManager.default.moveItem(at: file, to: stored)
+            }
             slides.append(PlanSlide(
                 id: UUID(),
                 itemID: itemID,
@@ -28,7 +27,7 @@ enum PDFSlides {
                 lines: ["Page \(index + 1) of \(document.pageCount)"],
                 reference: nil,
                 itemIndex: 0,
-                imagePath: file.path
+                imagePath: library.mediaDirectory.appendingPathComponent("\(itemID.uuidString)-page-\(index + 1).png").path
             ))
         }
         guard !slides.isEmpty else { throw PDFImportError.empty }

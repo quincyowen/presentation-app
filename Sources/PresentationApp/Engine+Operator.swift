@@ -53,18 +53,23 @@ extension Engine {
         for url in urls {
             let ext = url.pathExtension.lowercased()
             do {
-                if ext == "pptx" {
+                switch SlideImportPlan.choose(fileExtension: ext) {
+                case .powerpoint:
                     let pages = try OfficeImport.pptx(url: url, library: library, includeBackground: powerpointKeepsPictures)
                     appendImported(pages, label: "Imported \(pages.count) PowerPoint slides.")
-                } else if ext == "key" || ext == "kth" {
-                    let pages = try KeynoteImport.importFile(url: url, library: library)
-                    appendImported(pages, label: "Imported \(pages.count) Keynote pages.")
-                } else if ext == "pdf" {
+                    continue
+                case .keynoteExportRequired:
+                    throw OfficeImportError.unreadable(SlideImportPlan.keynoteSkipped)
+                case .pdfPages:
                     let pages = try PDFSlides.importFile(url: url, library: library)
                     var next = pages
                     for index in next.indices { next[index].itemIndex = (plan.slides.map(\.itemIndex).max() ?? -1) + 1 }
                     appendImported(next, label: "Imported \(pages.count) PDF pages.")
-                } else if ext == "xml" {
+                    continue
+                case .other:
+                    break
+                }
+                if ext == "xml" {
                     let bible = try BibleLibrary.importXML(data: Data(contentsOf: url), into: library)
                     refreshBibleNames()
                     statusLine = "Imported \(bible.name) (\(bible.verses.count) verses). KJV, WEB, and ASV stay available."

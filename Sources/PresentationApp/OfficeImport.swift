@@ -114,18 +114,7 @@ enum KeynoteImport {
         guard ext == "key" else {
             throw OfficeImportError.unreadable("Keynote import takes a .key file, or a PDF or PowerPoint export.")
         }
-        guard let keynote = currentApp() else {
-            throw OfficeImportError.unreadable("Keynote is not installed. Export the deck to PDF or PowerPoint and drop that file instead.")
-        }
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("keynote-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: work) }
-        let copy = work.appendingPathComponent(url.lastPathComponent)
-        try FileManager.default.copyItem(at: url, to: copy)
-        stripQuarantine(copy)
-        let pdf = work.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".pdf")
-        try exportPDF(keynote: keynote, source: copy, destination: pdf)
-        return try PDFSlides.importFile(url: pdf, library: library)
+        throw OfficeImportError.unreadable(SlideImportPlan.keynoteSkipped)
     }
 
     /// Opens `source` by POSIX path and exports a PDF. The file object is built outside Keynote so `open` does not show a file dialog.
