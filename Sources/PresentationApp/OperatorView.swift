@@ -13,6 +13,7 @@ struct OperatorView: View {
     @State private var showEditors = false
     @State private var showSongEditor = false
     @State private var showAirPlay = false
+    @State private var showShortcuts = false
     @State private var audienceChoice = ""
     @State private var remoteNDI = ""
     @State private var scriptureDraft = "John 3:16-18"
@@ -91,6 +92,7 @@ struct OperatorView: View {
         .sheet(isPresented: $showEditors) { EditorsSheet(engine: engine) }
         .sheet(isPresented: $showSongEditor) { SongEditorSheet(engine: engine) }
         .sheet(isPresented: $showAirPlay) { AirPlaySheet(engine: engine) }
+        .sheet(isPresented: $showShortcuts) { ShortcutsSheet() }
         .onAppear {
             installKeys()
             audience.open()
@@ -119,6 +121,8 @@ struct OperatorView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 280)
+            Button("Shortcuts") { showShortcuts = true }
+                .accessibilityLabel("Keyboard shortcuts")
             Button("AirPlay") { showAirPlay = true }
             Button("Song") { showSongEditor = true }
             Button("Editors") { showEditors = true }
@@ -353,7 +357,15 @@ private struct AddOutputSheet: View {
                         .foregroundStyle(.orange)
                 }
             }
-            if kind == .ndiHX3 { Text(engine.hx3Status).foregroundStyle(.orange) }
+            if kind == .ndiHX3 {
+                switch engine.hx3Decision() {
+                case .use(let settings):
+                    Text("HX3 at \(settings.bitrateMbps) Mbps, \(settings.quality) quality.")
+                        .font(.caption)
+                case .fallback(let message):
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                }
+            }
             if kind == .decklink || kind == .aja {
                 Text("Shown as unavailable until the vendor SDK is linked. These cards are not macOS displays.")
                     .font(.caption)

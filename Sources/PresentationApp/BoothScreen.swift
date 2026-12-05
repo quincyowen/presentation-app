@@ -181,6 +181,12 @@ struct BoothScreen: View {
             Text(serviceTitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if items.isEmpty {
+                Text(ShowHelp.emptyService)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(ShowHelp.emptyService)
+            }
             FittingStack {
                 VStack(spacing: 4) {
                     ForEach(items) { item in
@@ -205,6 +211,7 @@ struct BoothScreen: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(item.title), \(item.kind)")
                         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                             loadDrop(providers) { onDropItem(item.id, $0) }
                         }
@@ -230,6 +237,12 @@ struct BoothScreen: View {
                 }
                 Spacer()
                 legend
+            }
+            if thumbs.isEmpty {
+                Text(ShowHelp.emptySlides)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(ShowHelp.emptySlides)
             }
             FittingStack {
                 slideGrid
@@ -275,6 +288,7 @@ struct BoothScreen: View {
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
+                        .accessibilityLabel("\(thumb.section) slide")
                         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                             loadDrop(providers) { onDropSlide(thumb.id, $0) }
                         }
@@ -320,6 +334,7 @@ struct BoothScreen: View {
                 .foregroundStyle(caption == "Live" ? BoothPalette.amber : .secondary)
             AudienceFrame(model: model, surface: caption == "Live" ? liveSurface : nil)
                 .frame(height: caption == "Live" ? 214 : 140)
+                .accessibilityLabel(caption == "Live" ? "Live slide" : "Next slide")
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
