@@ -1,3 +1,4 @@
+import IOSurface
 import PresentationCore
 import SwiftUI
 
@@ -95,6 +96,7 @@ enum BoothBuilder {
             logoOpacity: look.opacity,
             logoFade: session.showingLogo ? look.fadeIn : look.fadeOut,
             backgroundScale: backgroundScale,
+            usesLiveMotion: backgroundPath == nil && !blackout && !session.cleared.contains(.background),
             blackout: blackout,
             placeholder: ""
         )
@@ -150,6 +152,7 @@ struct BoothScreen: View {
     var logoChoices: [BoothChoice] = []
     var logoChoice: String = ""
     var onLogoChoice: (String) -> Void = { _ in }
+    var liveSurface: IOSurface? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -310,7 +313,7 @@ struct BoothScreen: View {
             Text(caption)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(caption == "Live" ? BoothPalette.amber : .secondary)
-            AudienceFrame(model: model)
+            AudienceFrame(model: model, surface: caption == "Live" ? liveSurface : nil)
                 .frame(height: caption == "Live" ? 214 : 140)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))

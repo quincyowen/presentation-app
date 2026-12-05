@@ -23,6 +23,9 @@ final class Compositor {
     private var backgroundTexture: MTLTexture!
     private var backgroundSurface: IOSurface!
     private var backgroundToken = ""
+    private var motionRenderer: MotionRenderer?
+    private let motionVideo = MotionVideo()
+    private var motionVideoActive = false
     private var outputTargets: [UUID: OutputTarget] = [:]
     private var senderBuffers: [UUID: [MTLBuffer?]] = [:]
     private var senderBufferAddresses: [UUID: [UInt]] = [:]
@@ -93,6 +96,8 @@ final class Compositor {
         defer { statsLock.unlock() }
         return statsSnapshot
     }
+
+    func backgroundIOSurface() -> IOSurface { backgroundSurface }
 
     func previewSurface(id: UUID) -> IOSurface? {
         statsLock.lock()
@@ -165,12 +170,16 @@ final class Compositor {
         let frame = snapshot
         snapshotLock.unlock()
         updateText(frame)
-        refreshBackground(frame)
+        let drawMotion = prepareMotion(frame)
         if let path = frame.slideImagePath, MediaKind.isVideo(path), !frame.slideCleared {
             _ = media?.blit(into: slide.currentSurface)
         }
         guard let commandBuffer = queue.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
+        if drawMotion, let motion = frame.motion {
+            if motionRenderer == nil { motionRenderer = try? MotionRenderer(device: device) }
+            _ = motionRenderer?.encode(encoder: encoder, texture: backgroundTexture, choice: motion, time: CACurrentMediaTime())
+        }
 
         var liveSlot = -1
         var liveBridge: OpaquePointer?
@@ -362,6 +371,28 @@ final class Compositor {
         statsSnapshot.outputs[id] = timing
         statsSnapshot.dropped += 1
         statsLock.unlock()
+    }
+
+    /// Generated motion is drawn on the GPU in this frame. A looping video is copied in muted.
+    private func prepareMotion(_ frame: RenderSnapshot) -> Bool {
+        guard !frame.backgroundCleared, frame.backgroundMediaPath == nil, let motion = frame.motion else {
+            if motionVideoActive {
+                motionVideo.stop()
+                motionVideoActive = false
+            }
+            refreshBackground(frame)
+            return false
+        }
+        if let path = motion.videoPath, !path.isEmpty {
+            motionVideoActive = true
+            _ = motionVideo.copyFrame(path: path, into: backgroundSurface)
+            return false
+        }
+        if motionVideoActive {
+            motionVideo.stop()
+            motionVideoActive = false
+        }
+        return true
     }
 
     private func refreshBackground(_ frame: RenderSnapshot) {

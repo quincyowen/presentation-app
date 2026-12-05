@@ -71,6 +71,10 @@ final class Engine: ObservableObject, ShowControl {
         compositor.previewSurface(id: id)
     }
 
+    func motionSurface() -> IOSurface {
+        compositor.backgroundIOSurface()
+    }
+
     func playCue() {
         audio.play(bedLoop: false, fadeIn: 0.2)
         audioPlaying = true
@@ -607,6 +611,7 @@ final class Engine: ObservableObject, ShowControl {
             screenCleared: cleared.contains(.screenColor),
             backgroundCleared: cleared.contains(.background),
             backgroundMediaPath: liveBackgroundPath(),
+            motion: liveBackgroundPath() == nil && !cleared.contains(.background) ? MotionResolver.current(catalog: catalog, itemIndex: plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil) : nil,
             logoImagePath: showingLogo ? catalog.logoPath : nil,
             logoX: placement.x,
             logoY: placement.y,

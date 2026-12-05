@@ -12,13 +12,16 @@ public struct CatalogSong: Codable, Equatable, Identifiable {
     public var lyrics: String
     /// Rules file text (`lines_per_slide = 2`) applied to this song. Nil uses the catalog default.
     public var lyricRules: String?
+    /// Motion background for this song. Nil inherits the service default.
+    public var motion: MotionChoice?
 
-    public init(id: String, title: String, author: String, lyrics: String, lyricRules: String? = nil) {
+    public init(id: String, title: String, author: String, lyrics: String, lyricRules: String? = nil, motion: MotionChoice? = nil) {
         self.id = id
         self.title = title
         self.author = author
         self.lyrics = lyrics
         self.lyricRules = lyricRules
+        self.motion = motion
     }
 }
 
@@ -44,14 +47,17 @@ public struct ServiceOrderItem: Codable, Equatable, Identifiable {
     public var lines: [String]
     /// Image or muted video used behind this item.
     public var mediaPath: String?
+    /// Motion background for this item. Nil inherits the song, then the service default.
+    public var motion: MotionChoice?
 
-    public init(id: String, title: String, kind: String, songID: String?, lines: [String], mediaPath: String? = nil) {
+    public init(id: String, title: String, kind: String, songID: String?, lines: [String], mediaPath: String? = nil, motion: MotionChoice? = nil) {
         self.id = id
         self.title = title
         self.kind = kind
         self.songID = songID
         self.lines = lines
         self.mediaPath = mediaPath
+        self.motion = motion
     }
 }
 
@@ -84,8 +90,10 @@ public struct SongCatalog: Codable, Equatable {
     public var media: [MediaAsset]?
     /// Slide id to a background file, when one slide should differ from its item.
     public var slideMedia: [String: String]?
+    /// Motion background used when a song or item does not set its own.
+    public var motionDefault: MotionChoice?
 
-    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil) {
+    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil, motionDefault: MotionChoice? = nil) {
         self.organizationName = organizationName
         self.serviceTitle = serviceTitle
         self.songs = songs
@@ -96,6 +104,7 @@ public struct SongCatalog: Codable, Equatable {
         self.logoPath = logoPath
         self.media = media
         self.slideMedia = slideMedia
+        self.motionDefault = motionDefault
     }
 
     public static func empty() -> SongCatalog {

@@ -38,6 +38,7 @@ struct RenderSnapshot {
     var screenCleared = false
     var backgroundCleared = false
     var backgroundMediaPath: String?
+    var motion: MotionChoice?
     var logoImagePath: String?
     var logoX: Double = 0.29
     var logoY: Double = 0.25

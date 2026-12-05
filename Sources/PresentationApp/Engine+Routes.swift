@@ -105,6 +105,51 @@ extension Engine {
         }
     }
 
+    func apiMotion() -> [String: Any] {
+        onMain {
+            let itemIndex = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil
+            let current = MotionResolver.current(catalog: catalog, itemIndex: itemIndex)
+            return [
+                "looks": MotionLibrary.listJSON(),
+                "current": motionJSON(current),
+                "service": motionJSON(catalog.motionDefault),
+            ]
+        }
+    }
+
+    func apiSetMotion(_ body: [String: Any]) throws -> [String: Any] {
+        try onMain {
+            let scope = (body["scope"] as? String) ?? "service"
+            let id = body["id"] as? String
+            let clearing = (body["clear"] as? Bool) == true || ((body["look"] as? String) ?? "").lowercased() == "none"
+            let choice = clearing ? nil : MotionTool.choice(from: body)
+            var next = catalog
+            guard MotionResolver.apply(choice: choice, scope: scope, id: id, catalog: &next) else {
+                throw PluginError.unavailable("That song or item is not in the service.")
+            }
+            catalog = next
+            try? SongCatalogStore.save(catalog)
+            publishSnapshot()
+            let shown = MotionResolver.current(catalog: catalog, itemIndex: plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil)
+            statusLine = "Background is \(MotionLibrary.info(shown.look).name)."
+            return ["current": motionJSON(shown)]
+        }
+    }
+
+    private func motionJSON(_ choice: MotionChoice?) -> [String: Any] {
+        guard let choice else { return ["look": "none"] }
+        let clamped = choice.clamped()
+        var object: [String: Any] = [
+            "look": clamped.look,
+            "name": MotionLibrary.info(clamped.look).name,
+            "speed": clamped.speed,
+            "primary": ["r": clamped.primary.r, "g": clamped.primary.g, "b": clamped.primary.b, "a": clamped.primary.a],
+            "secondary": ["r": clamped.secondary.r, "g": clamped.secondary.g, "b": clamped.secondary.b, "a": clamped.secondary.a],
+        ]
+        if let path = clamped.videoPath { object["videoPath"] = path }
+        return object
+    }
+
     func importMedia(urls: [URL]) {
         if sundayLock {
             statusLine = "Sunday lock is on. Media imports wait until the lock is off."

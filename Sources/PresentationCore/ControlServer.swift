@@ -74,6 +74,8 @@ public protocol ShowControl: AnyObject {
     func apiImportPlanningCenter(_ body: [String: Any]) throws -> [String: Any]
     func apiRouteOutput(_ id: UUID, _ body: [String: Any]) throws -> [String: Any]
     func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any]
+    func apiMotion() -> [String: Any]
+    func apiSetMotion(_ body: [String: Any]) throws -> [String: Any]
 }
 
 extension ShowControl {
@@ -128,6 +130,10 @@ extension ShowControl {
     func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any] {
         throw PluginError.unavailable("not available in this build yet")
     }
+    func apiMotion() -> [String: Any] { ["looks": MotionLibrary.listJSON(), "current": ["look": MotionLibrary.defaultLook]] }
+    func apiSetMotion(_ body: [String: Any]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
 }
 
 public struct ControlResponse {
@@ -175,6 +181,8 @@ public final class ControlRouter {
                 try control.apiLoadDemoService()
                 return .ok(control.apiLive())
             }
+            if method == "GET" && segments == ["v1", "motion"] { return .ok(control.apiMotion()) }
+            if method == "POST" && segments == ["v1", "motion"] { return .ok(try control.apiSetMotion(json)) }
             if method == "POST" && segments == ["v1", "build", "lyric-rules"] {
                 return .ok(try control.apiApplyLyricRules(json))
             }

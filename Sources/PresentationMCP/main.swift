@@ -71,6 +71,8 @@ let tools: [[String: Any]] = [
     tool("import_planning_center", "Build a service from an offline Planning Center JSON file or fixture. No sign-in.", ["path": stringSchema("Optional .json path"), "plan": stringSchema("Optional plan title for the built-in offline fixture")]),
     tool("route_output", "Assign an AirPlay receiver to an output", ["output": stringSchema("Output id"), "receiver": stringSchema("Receiver id"), "name": stringSchema("Display name"), "resolution": stringSchema("720p, 1080p, or 4k")]),
     tool("set_output_layers", "Choose which layers an output shows", ["output": stringSchema("Output id"), "layers": ["type": "array", "items": stringSchema("Layer name"), "description": "Visual layers"]]),
+    tool("list_motion", "List motion backgrounds and the one in use"),
+    tool("set_motion", "Set the motion background for the service, a song, or an item", ["scope": stringSchema("service, song, or item"), "id": stringSchema("Song or item id when scope is not service"), "look": stringSchema("drift, bokeh, rays, particles, aurora, waves, linen, embers, or none"), "speed": ["type": "number", "description": "0.25 to 2"]]),
     tool("show_scripture", "Look up a reference in an imported Bible", ["reference": stringSchema("For example jn 3 16-18")]),
     tool("sunday_lock", "Freeze or unfreeze setup changes", ["enabled": ["type": "boolean", "description": "True locks setup"]]),
     tool("checklist", "Pre-service checklist"),
@@ -173,6 +175,15 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
     case "import_media": return runCoreTool(ImportMediaTool.requests(coreArguments(arguments)))
     case "set_background": return runCoreTool(SetBackgroundTool.requests(coreArguments(arguments)))
     case "toggle_logo": return runCoreTool(ToggleLogoTool.requests(coreArguments(arguments)))
+    case "list_motion": return callAPI(method: "GET", path: "/v1/motion", body: nil)
+    case "set_motion":
+        switch MotionTool.setRequest(coreArguments(arguments)) {
+        case .failure(let error):
+            let data = try? JSONSerialization.data(withJSONObject: ["error": error.message])
+            return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"error\":\"bad arguments\"}"
+        case .success(let request):
+            return callAPI(method: request.method, path: request.path, body: request.body?.foundationValue as? [String: Any])
+        }
     default: return "{\"error\":\"unknown tool\"}"
     }
 }
