@@ -40,6 +40,7 @@ extension Engine {
         }
         restoreLiveStateIfNeeded()
         loadSavedWorkspace()
+        loadOperatorCatalog()
         operatorReady = true
         refreshChecklist()
     }
@@ -69,6 +70,7 @@ extension Engine {
                     statusLine = "Imported \(bible.name) (\(bible.verses.count) verses). No Bible text ships with the app."
                 } else if ext == "json" {
                     let loaded = try PlanningBundle.load(data: Data(contentsOf: url), linesPerSlide: linesPerSlide, library: library)
+                    catalogOwnsService = false
                     plan = loaded.plan
                     liveIndex = 0
                     previewIndex = min(1, max(0, plan.slides.count - 1))

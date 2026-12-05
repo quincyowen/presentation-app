@@ -1,0 +1,197 @@
+import AppKit
+import PresentationCore
+import SwiftUI
+
+struct AudienceModel: Equatable {
+    var lines: [String]
+    var reference: String
+    var top: RGBAColor
+    var bottom: RGBAColor
+    var clearWords: Bool
+    var clearBackground: Bool
+    var logo: Bool
+    var logoText: String
+    var blackout: Bool
+    var placeholder: String
+
+    static let empty = AudienceModel(
+        lines: [],
+        reference: "",
+        top: .black,
+        bottom: .black,
+        clearWords: false,
+        clearBackground: false,
+        logo: false,
+        logoText: "",
+        blackout: false,
+        placeholder: ""
+    )
+}
+
+extension RGBAColor {
+    var color: Color { Color(red: r, green: g, blue: b, opacity: a) }
+}
+
+struct AudienceFrame: View {
+    var model: AudienceModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let lyricSize = max(18, min(geo.size.width, geo.size.height) * 0.072)
+            ZStack {
+                backdrop
+                if model.blackout {
+                    Color.black
+                } else if model.logo {
+                    logoMark(size: lyricSize)
+                } else if model.clearWords {
+                    Color.clear
+                } else if model.lines.isEmpty {
+                    Text(model.placeholder.isEmpty ? "" : model.placeholder)
+                        .font(.system(size: lyricSize * 0.55, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                } else {
+                    VStack(spacing: lyricSize * 0.28) {
+                        Text(model.lines.joined(separator: "\n"))
+                            .font(.system(size: lyricSize, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.55), radius: 10, y: 2)
+                            .minimumScaleFactor(0.45)
+                            .lineLimit(8)
+                        if !model.reference.isEmpty {
+                            Text(model.reference)
+                                .font(.system(size: lyricSize * 0.38, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.82))
+                        }
+                    }
+                    .padding(.horizontal, geo.size.width * 0.08)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var backdrop: some View {
+        if model.blackout || model.clearBackground {
+            Color.black
+        } else {
+            LinearGradient(colors: [model.top.color, model.bottom.color], startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private func logoMark(size: CGFloat) -> some View {
+        VStack(spacing: size * 0.35) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 2).frame(width: size * 0.12, height: size * 0.72)
+                RoundedRectangle(cornerRadius: 2).frame(width: size * 0.48, height: size * 0.12).offset(y: -size * 0.12)
+            }
+            .foregroundStyle(.white)
+            Text(model.logoText.isEmpty ? "Logo" : model.logoText)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+        }
+    }
+}
+
+final class AudienceController: NSObject, ObservableObject, NSWindowDelegate {
+    private var window: NSWindow?
+    private var host: NSHostingView<AudienceFrame>?
+    private(set) var tookPhysicalDisplay = false
+
+    func open() {
+        if window == nil { makeWindow() }
+        _ = place(displayID: nil)
+        window?.orderFront(nil)
+    }
+
+    func sync(_ model: AudienceModel) {
+        if window == nil { open() }
+        host?.rootView = AudienceFrame(model: model)
+    }
+
+    /// Returns false when a physical display was requested and refused.
+    @discardableResult
+    func place(displayID: String?) -> Bool {
+        if window == nil { makeWindow() }
+        let keep = AudiencePlacement.keepDisplays()
+        let placement = AudiencePlacement.resolve(requestedDisplayID: displayID, keepDisplays: keep)
+        switch placement {
+        case .windowed:
+            tookPhysicalDisplay = false
+            placeWindowed()
+            return displayID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
+        case .display(let id):
+            guard let screen = screen(for: id) else {
+                tookPhysicalDisplay = false
+                placeWindowed()
+                return false
+            }
+            tookPhysicalDisplay = true
+            placeFullScreen(on: screen)
+            return true
+        }
+    }
+
+    func close() {
+        window?.close()
+        window = nil
+        host = nil
+        tookPhysicalDisplay = false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window = nil
+        host = nil
+        tookPhysicalDisplay = false
+    }
+
+    private func makeWindow() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 540),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Audience"
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let host = NSHostingView(rootView: AudienceFrame(model: .empty))
+        window.contentView = host
+        self.window = window
+        self.host = host
+    }
+
+    private func placeWindowed() {
+        guard let window else { return }
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.level = .normal
+        window.setContentSize(NSSize(width: 960, height: 540))
+        window.title = "Audience"
+        let screen = DisplayCatalog.primaryScreen() ?? NSScreen.main
+        if let screen {
+            let frame = screen.visibleFrame
+            let size = window.frame.size
+            window.setFrameOrigin(NSPoint(x: frame.maxX - size.width - 24, y: frame.minY + 24))
+        }
+        window.orderFront(nil)
+    }
+
+    private func placeFullScreen(on screen: NSScreen) {
+        guard let window else { return }
+        window.styleMask = [.borderless]
+        window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+        window.setFrame(screen.frame, display: true)
+        window.orderFrontRegardless()
+    }
+
+    private func screen(for id: String) -> NSScreen? {
+        let info = DisplayCatalog.current().first { $0.id == id }
+        guard let info else { return nil }
+        return NSScreen.screens.first { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == info.displayID
+        }
+    }
+}

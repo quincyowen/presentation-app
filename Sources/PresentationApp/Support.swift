@@ -2,6 +2,7 @@ import AVFoundation
 import CoreAudio
 import Foundation
 import IOKit.pwr_mgt
+import PresentationCore
 
 final class PowerKeepAlive {
     private var displayAssertion: IOPMAssertionID = 0
@@ -262,6 +263,21 @@ final class FrameLog {
     func write(_ line: String) {
         let text = "\(ISO8601DateFormatter().string(from: Date())) \(line)\n"
         handle?.write(Data(text.utf8))
+    }
+}
+
+enum AppLocations {
+    /// A double-clicked app keeps its files in Application Support. `swift run` keeps the working directory unless PRESENTATION_HOME is set.
+    static func home() -> URL {
+        if let path = ProcessInfo.processInfo.environment["PRESENTATION_HOME"], !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            let url = SongCatalogStore.applicationSupportDirectory
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
+        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     }
 }
 

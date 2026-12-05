@@ -217,6 +217,10 @@ extension Engine {
     }
 
     func reloadFromLibrary() {
+        if catalogOwnsService {
+            refreshBuildLists()
+            return
+        }
         if let cached = try? PlanningBundle.loadCached(library: activeLibrary(), linesPerSlide: linesPerSlide) {
             plan = cached.plan
             liveIndex = min(liveIndex, max(0, plan.slides.count - 1))

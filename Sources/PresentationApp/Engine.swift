@@ -52,6 +52,10 @@ final class Engine: ObservableObject, ShowControl {
     var planningCenterExpectedState = ""
     @Published var powerpointKeepsPictures = true
     @Published var transport = TransportSnapshot()
+    @Published var catalog = SongCatalog.empty()
+    @Published var showingLogo = false
+    /// The song library owns the service order until an operator imports a planning bundle.
+    var catalogOwnsService = false
     let multitrack = MultitrackPlayer()
     let media = MediaFeed()
     private var appliedLinesPerSlide = 2
@@ -99,8 +103,7 @@ final class Engine: ObservableObject, ShowControl {
     private var autoLoopback = true
 
     init() throws {
-        let homePath = ProcessInfo.processInfo.environment["PRESENTATION_HOME"] ?? FileManager.default.currentDirectoryPath
-        home = URL(fileURLWithPath: homePath)
+        home = AppLocations.home()
         plan = SamplePlan.make(linesPerSlide: 2)
         compositor = try Compositor()
         compositor.attachMedia(media)
@@ -109,20 +112,35 @@ final class Engine: ObservableObject, ShowControl {
         router.control = self
         if plan.slides.count > 1 { previewIndex = 1 }
         loadOrCreateOutputs()
+        autoLoopback = false
         displays = DisplayCatalog.current()
         audioDevices = AudioDevices.outputs()
         audioDeviceName = audio.deviceName
         hx3Status = String(cString: pa_ndi_hx3_status())
         power.start()
         compositor.start()
-        try startReceiver()
+        var startupNotes: [String] = []
+        do {
+            try startReceiver()
+        } catch {
+            startupNotes.append(error.localizedDescription)
+            log.write("receiver: \(error.localizedDescription)")
+        }
         for output in outputs where output.kind == .ndiFull && output.enabled {
-            try startSender(output)
+            do {
+                try startSender(output)
+            } catch {
+                startupNotes.append("\(output.name): \(error.localizedDescription)")
+                log.write("sender \(output.name): \(error.localizedDescription)")
+            }
         }
         let port = try server.start(preferredPort: UInt16(ProcessInfo.processInfo.environment["PRESENTATION_PORT"] ?? "8742") ?? 8742)
         controlPort = port
         try? "\(port)".write(to: runFile("port"), atomically: true, encoding: .utf8)
         statusLine = "Control API on 127.0.0.1:\(port)"
+        if !startupNotes.isEmpty {
+            statusLine += " · " + startupNotes.joined(separator: " ")
+        }
         log.write("control listening on \(port); NDI \(String(cString: pa_ndi_version()))")
         finder = pa_ndi_finder_create()
         displayCallback = { _, _, user in
@@ -176,31 +194,42 @@ final class Engine: ObservableObject, ShowControl {
 
     func next() {
         guard !plan.slides.isEmpty else { return }
-        if liveIndex < plan.slides.count - 1 {
-            liveIndex += 1
-        }
-        previewIndex = min(liveIndex + 1, plan.slides.count - 1)
-        revealLyrics()
-        applySlideSideEffects()
-        publishSnapshot()
-        broadcast()
+        mutate(slideChanged: true) { $0.advance() }
     }
 
     func previous() {
-        liveIndex = max(0, liveIndex - 1)
-        previewIndex = min(liveIndex + 1, max(0, plan.slides.count - 1))
-        revealLyrics()
-        applySlideSideEffects()
-        publishSnapshot()
-        broadcast()
+        guard !plan.slides.isEmpty else { return }
+        mutate(slideChanged: true) { $0.back() }
     }
 
     func go(to index: Int) {
         guard plan.slides.indices.contains(index) else { return }
-        liveIndex = index
-        previewIndex = min(index + 1, plan.slides.count - 1)
-        revealLyrics()
-        applySlideSideEffects()
+        mutate(slideChanged: true) { $0.go(to: index) }
+    }
+
+    func clearWords() {
+        mutate(slideChanged: true) { $0.clearWords() }
+    }
+
+    func clearBackground() {
+        mutate(slideChanged: false) { $0.clearBackground() }
+    }
+
+    private func mutate(slideChanged: Bool, _ body: (inout OperatorSession) -> Void) {
+        var session = OperatorSession(plan: plan, liveIndex: liveIndex, cleared: cleared, showingLogo: showingLogo)
+        body(&session)
+        liveIndex = session.liveIndex
+        previewIndex = session.previewIndex
+        cleared = session.cleared
+        let wasLogo = showingLogo
+        showingLogo = session.showingLogo
+        if showingLogo {
+            overlay = plan.organizationName.isEmpty ? "Logo" : plan.organizationName
+            cleared.remove(.overlay)
+        } else if wasLogo {
+            overlay = ""
+        }
+        if slideChanged { applySlideSideEffects() }
         publishSnapshot()
         broadcast()
     }
@@ -266,6 +295,7 @@ final class Engine: ObservableObject, ShowControl {
 
     func clear(_ layer: LayerKind) {
         cleared.insert(layer)
+        if layer == .overlay { showingLogo = false }
         if layer == .audio { audio.stop(fadeOut: 0.4) }
         if layer == .slide { media.stop() }
         if layer == .mask { maskEnabled = false }
@@ -274,21 +304,14 @@ final class Engine: ObservableObject, ShowControl {
     }
 
     func clearAll() {
-        cleared = Set(LayerKind.allCases)
         maskEnabled = false
-        media.stop()
+        mutate(slideChanged: true) { $0.clearAll() }
         audio.stop(fadeOut: 0.35)
-        publishSnapshot()
-        broadcast()
     }
 
     func clearToLogo() {
         media.stop()
-        cleared.insert(.slide)
-        cleared.insert(.lowerThird)
-        cleared.insert(.announcements)
-        cleared.insert(.messages)
-        showProp("logo")
+        mutate(slideChanged: true) { $0.showLogo() }
     }
 
     func blackout() {
@@ -447,13 +470,6 @@ final class Engine: ObservableObject, ShowControl {
         publishSnapshot()
     }
 
-    private func revealLyrics() {
-        cleared.remove(.slide)
-        cleared.remove(.lowerThird)
-        cleared.remove(.background)
-        cleared.remove(.screenColor)
-    }
-
     private func scheduleTimers() {
         let stats = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.refreshStats()
@@ -591,7 +607,7 @@ final class Engine: ObservableObject, ShowControl {
         if operatorReady { persistLiveState(cleanShutdown: false) }
     }
 
-    private func broadcast() {
+    func broadcast() {
         server.broadcast(apiLive())
     }
 
@@ -870,7 +886,7 @@ final class Engine: ObservableObject, ShowControl {
         try onMain {
             switch id {
             case "clear-all": self.clearAll()
-            case "clear-lyrics": self.clear(.slide); self.clear(.lowerThird)
+            case "clear-lyrics": self.clearWords()
             case "clear-lower-third": self.clear(.lowerThird)
             case "blackout": self.blackout()
             case "clear-to-logo": self.clearToLogo()

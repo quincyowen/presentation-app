@@ -1,0 +1,388 @@
+import PresentationCore
+import SwiftUI
+
+struct BoothItem: Identifiable, Equatable {
+    var id: Int
+    var title: String
+    var kind: String
+    var selected: Bool
+}
+
+struct BoothThumb: Identifiable, Equatable {
+    var id: Int
+    var section: String
+    var lines: String
+    var selected: Bool
+    var tone: SectionTone
+}
+
+struct BoothChoice: Identifiable, Equatable {
+    var id: String
+    var title: String
+}
+
+enum BoothPalette {
+    static let canvas = Color(red: 0.07, green: 0.08, blue: 0.10)
+    static let panel = Color(red: 0.11, green: 0.12, blue: 0.15)
+    static let amber = Color(red: 0.91, green: 0.66, blue: 0.29)
+    static let ink = Color.white
+
+    static func color(for tone: SectionTone) -> Color {
+        switch tone {
+        case .verse: return Color(red: 0.29, green: 0.52, blue: 0.75)
+        case .chorus: return Color(red: 0.86, green: 0.55, blue: 0.22)
+        case .bridge: return Color(red: 0.30, green: 0.62, blue: 0.48)
+        case .other: return Color(red: 0.48, green: 0.42, blue: 0.62)
+        }
+    }
+}
+
+enum BoothBuilder {
+    static func kindTitle(_ kind: String) -> String {
+        switch kind {
+        case "song": return "Song"
+        case "welcome": return "Welcome"
+        case "announcement": return "Announcement"
+        default: return kind.capitalized
+        }
+    }
+
+    static func items(catalog: SongCatalog, currentItem: Int) -> [BoothItem] {
+        catalog.order.enumerated().map { index, item in
+            BoothItem(id: index, title: item.title, kind: kindTitle(item.kind), selected: index == currentItem)
+        }
+    }
+
+    static func thumbs(plan: ServicePlan, item: Int, liveIndex: Int) -> [BoothThumb] {
+        plan.slides.enumerated().compactMap { index, slide in
+            guard slide.itemIndex == item else { return nil }
+            return BoothThumb(
+                id: index,
+                section: slide.sectionLabel,
+                lines: slide.lines.joined(separator: "\n"),
+                selected: index == liveIndex,
+                tone: SectionTone.tone(for: slide.sectionLabel)
+            )
+        }
+    }
+
+    static func background(in catalog: SongCatalog) -> (RGBAColor, RGBAColor) {
+        if let background = catalog.activeBackground {
+            return (background.top, background.bottom)
+        }
+        return (.black, .black)
+    }
+
+    static func liveModel(catalog: SongCatalog, session: OperatorSession) -> AudienceModel {
+        let colors = background(in: catalog)
+        let blackout = LayerKind.stackOrder.allSatisfy { session.cleared.contains($0) }
+        let slide = session.liveSlide
+        return AudienceModel(
+            lines: slide?.lines ?? [],
+            reference: slide?.reference ?? "",
+            top: colors.0,
+            bottom: colors.1,
+            clearWords: session.cleared.contains(.slide) || session.showingLogo,
+            clearBackground: session.cleared.contains(.background),
+            logo: session.showingLogo && !blackout,
+            logoText: catalog.organizationName,
+            blackout: blackout,
+            placeholder: ""
+        )
+    }
+
+    static func nextModel(catalog: SongCatalog, session: OperatorSession) -> AudienceModel {
+        let colors = background(in: catalog)
+        let slide = session.nextSlide
+        return AudienceModel(
+            lines: slide?.lines ?? [],
+            reference: slide?.reference ?? "",
+            top: colors.0,
+            bottom: colors.1,
+            clearWords: false,
+            clearBackground: false,
+            logo: false,
+            logoText: "",
+            blackout: false,
+            placeholder: slide == nil ? "End of service" : ""
+        )
+    }
+}
+
+struct BoothScreen: View {
+    var organization: String
+    var serviceTitle: String
+    var status: String
+    var items: [BoothItem]
+    var itemTitle: String
+    var thumbs: [BoothThumb]
+    var live: AudienceModel
+    var upcoming: AudienceModel
+    var slidePosition: String
+    var audienceChoices: [BoothChoice]
+    var audienceSelection: String
+    var backgroundName: String
+    var backgrounds: [BoothChoice]
+    var onSelectItem: (Int) -> Void
+    var onSelectSlide: (Int) -> Void
+    var onBack: () -> Void
+    var onNext: () -> Void
+    var onClearWords: () -> Void
+    var onClearBackground: () -> Void
+    var onLogo: () -> Void
+    var onClearAll: () -> Void
+    var onAudience: (String) -> Void
+    var onBackground: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                serviceColumn
+                slideColumn
+                previewColumn
+            }
+            .padding(12)
+            transport
+            outputBar
+        }
+        .background(BoothPalette.canvas)
+        .foregroundStyle(BoothPalette.ink)
+    }
+
+    private var serviceColumn: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Service")
+                .font(.headline)
+            Text(serviceTitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            FittingStack {
+                VStack(spacing: 4) {
+                    ForEach(items) { item in
+                        Button { onSelectItem(item.id) } label: {
+                            HStack(spacing: 0) {
+                                Rectangle()
+                                    .fill(item.selected ? BoothPalette.amber : Color.clear)
+                                    .frame(width: 4)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .multilineTextAlignment(.leading)
+                                    Text(item.kind)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .background(item.selected ? Color.white.opacity(0.10) : Color.white.opacity(0.04))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(minWidth: 250, maxWidth: 250, maxHeight: .infinity, alignment: .top)
+        .background(BoothPalette.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var slideColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(itemTitle.isEmpty ? "No item" : itemTitle)
+                        .font(.title3.weight(.semibold))
+                    Text(slidePosition)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                legend
+            }
+            FittingStack {
+                slideGrid
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(BoothPalette.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var slideGrid: some View {
+        let columns = 3
+        let rows = stride(from: 0, to: thumbs.count, by: columns).map { start in
+            Array(thumbs[start..<min(start + columns, thumbs.count)])
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(row) { thumb in
+                        Button { onSelectSlide(thumb.id) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(thumb.section)
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(BoothPalette.color(for: thumb.tone))
+                                Text(thumb.lines)
+                                    .font(.caption)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(4)
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
+                                    .padding(.horizontal, 8)
+                                    .padding(.bottom, 8)
+                            }
+                            .background(Color.black.opacity(0.35))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(thumb.selected ? BoothPalette.amber : Color.white.opacity(0.08), lineWidth: thumb.selected ? 2 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                    }
+                    if row.count < columns {
+                        ForEach(0..<(columns - row.count), id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var legend: some View {
+        HStack(spacing: 8) {
+            legendChip("Verse", .verse)
+            legendChip("Chorus", .chorus)
+            legendChip("Bridge", .bridge)
+        }
+    }
+
+    private func legendChip(_ title: String, _ tone: SectionTone) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(BoothPalette.color(for: tone)).frame(width: 8, height: 8)
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private var previewColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            previewBlock(caption: "Live", model: live)
+            previewBlock(caption: "Next", model: upcoming)
+            Spacer(minLength: 0)
+        }
+        .frame(minWidth: 380, maxWidth: 380, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func previewBlock(caption: String, model: AudienceModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(caption)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(caption == "Live" ? BoothPalette.amber : .secondary)
+            AudienceFrame(model: model)
+                .frame(height: caption == "Live" ? 214 : 140)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        }
+    }
+
+    private var transport: some View {
+        HStack(spacing: 10) {
+            transportButton("Back", hint: "Left arrow", fill: Color.white.opacity(0.08), foreground: .white, action: onBack)
+            transportButton("Next", hint: "Space or right arrow", fill: BoothPalette.amber, foreground: .black, action: onNext)
+            Spacer(minLength: 8)
+            clearButton("Clear Words", action: onClearWords)
+            clearButton("Clear Background", action: onClearBackground)
+            clearButton("Logo", action: onLogo)
+            clearButton("Clear All", action: onClearAll)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .background(Color.black.opacity(0.35))
+    }
+
+    private func transportButton(_ title: String, hint: String, fill: Color, foreground: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text(title).font(.title2.weight(.bold))
+                Text(hint).font(.caption2).opacity(0.75)
+            }
+            .frame(width: 180, height: 64)
+            .background(fill)
+            .foregroundStyle(foreground)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private func clearButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .frame(minWidth: 88, minHeight: 44)
+                .padding(.horizontal, 8)
+                .background(Color.white.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    var outputBar: some View {
+        HStack(spacing: 16) {
+            choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
+            choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
+            Spacer()
+            Text(organization)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: 280, alignment: .trailing)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func choiceRow(title: String, choices: [BoothChoice], selected: String, action: @escaping (String) -> Void) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(choices) { choice in
+                Button(choice.title) { action(choice.id) }
+                    .buttonStyle(.plain)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(choice.id == selected ? BoothPalette.amber : Color.white.opacity(0.08))
+                    .foregroundStyle(choice.id == selected ? Color.black : Color.white)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+}
+
+/// Uses a plain stack when the content fits, so an offscreen render still draws every row.
+private struct FittingStack<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content()
+            ScrollView { content() }
+        }
+    }
+}

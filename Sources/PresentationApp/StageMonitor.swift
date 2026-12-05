@@ -17,7 +17,6 @@ final class StageMonitor {
         canvas.autoresizingMask = [.width, .height]
         window.contentView = canvas
         window.setContentSize(NSSize(width: 960, height: 540))
-        window.orderFrontRegardless()
     }
 
     func update(current: [String], next: [String], clock: String, timer: String, overrun: Bool, stageMessage: String) {
@@ -30,24 +29,8 @@ final class StageMonitor {
         canvas.needsDisplay = true
     }
 
-    /// Full screen on a second display. If that display goes away, come back as a window on the main screen.
-    /// PRESENTATION_KEEP_DISPLAYS=1 leaves the stage as a normal window on the main screen.
+    /// The stage stays a normal window on the main screen. The audience output is the window the operator sends to a display.
     func followDisplays() {
-        if ProcessInfo.processInfo.environment["PRESENTATION_KEEP_DISPLAYS"] == "1" {
-            placeAsWindow()
-            return
-        }
-        let extras = NSScreen.screens.filter { $0 != NSScreen.main }
-        if let screen = extras.first {
-            let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue ?? screen.localizedName
-            guard placedOn != id else { return }
-            placedOn = id
-            window.styleMask = [.borderless]
-            window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
-            window.setFrame(screen.frame, display: true)
-            window.orderFrontRegardless()
-            return
-        }
         placeAsWindow()
     }
 

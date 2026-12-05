@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @main
@@ -8,7 +9,7 @@ struct PresentationAppMain: App {
         WindowGroup("Presentation") {
             if let engine = model.engine {
                 OperatorView(engine: engine)
-                    .frame(minWidth: 1100, minHeight: 760)
+                    .frame(minWidth: 1180, minHeight: 760)
             } else {
                 Text(model.error ?? "Presentation could not start")
                     .padding()
@@ -17,10 +18,24 @@ struct PresentationAppMain: App {
     }
 }
 
+@MainActor
 final class AppModel: ObservableObject {
     let engine: Engine?
     let error: String?
+
     init() {
+        if let directory = SnapshotLaunch.directory() {
+            engine = nil
+            error = nil
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            do {
+                try BoothSnapshots.write(to: directory)
+                exit(0)
+            } catch let failure {
+                fputs("snapshot: \(failure.localizedDescription)\n", stderr)
+                exit(1)
+            }
+        }
         do {
             engine = try Engine()
             error = nil
