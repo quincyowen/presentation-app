@@ -37,6 +37,11 @@ xcuserdata/
 *.dSYM.zip
 *.dSYM
 
+# Node
+node_modules/
+integrations/**/dist/
+integrations/**/bin/
+
 # Swift Package Manager
 .build/
 .swiftpm/

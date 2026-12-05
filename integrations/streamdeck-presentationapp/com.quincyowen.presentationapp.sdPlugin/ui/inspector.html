@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>PresentationApp</title>
+  <style>
+    body { font: 13px -apple-system, sans-serif; color: #eee; background: #2d2d2d; margin: 12px; }
+    label { display: block; margin: 10px 0 4px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 6px; }
+    .hint { color: #aaa; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <label>Host <input id="host" value="127.0.0.1" /></label>
+  <label>Port <input id="port" type="number" min="1" max="65535" value="8742" /></label>
+  <label>Pairing token <input id="token" placeholder="Optional" /></label>
+  <div id="fields"></div>
+  <p class="hint" id="hint"></p>
+  <script>
+    let websocket
+    let uuid
+    let action
+    let context
+    const hints = {
+      'go-slide': 'Slide index. The first slide is 0.',
+      'go-item': 'Plan item index. The first item is 0.',
+      look: 'Look name. Leave output blank to change the program output.',
+      macro: 'Cue id: blackout, clear-all, clear-lyrics, or clear-lower-third.',
+      'timer-start': 'Stop removes the timer. Reset starts it again from these seconds.',
+      'timer-stop': 'Stop removes the timer. The API has no pause.',
+      'timer-reset': 'Sends the timer again, which replaces the running one.',
+      background: 'Media id from the media bin. Scope item or slide.',
+      route: 'Output id and AirPlay receiver id.',
+      'slide-title': 'This key shows the current slide text.',
+      'timer-title': 'Leave the name blank to show the first timer.',
+    }
+
+    function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, inActionInfo) {
+      uuid = inUUID
+      action = JSON.parse(inActionInfo)
+      context = action.context
+      websocket = new WebSocket('ws://127.0.0.1:' + inPort)
+      websocket.onopen = () => {
+        websocket.send(JSON.stringify({ event: inRegisterEvent, uuid }))
+        websocket.send(JSON.stringify({ event: 'getGlobalSettings', context: uuid }))
+        draw(action.payload && action.payload.settings ? action.payload.settings : {})
+      }
+      websocket.onmessage = (event) => {
+        const message = JSON.parse(event.data)
+        if (message.event === 'didReceiveGlobalSettings') {
+          const settings = message.payload && message.payload.settings ? message.payload.settings : {}
+          if (settings.host) document.getElementById('host').value = settings.host
+          if (settings.port) document.getElementById('port').value = settings.port
+          if (settings.token) document.getElementById('token').value = settings.token
+        }
+        if (message.event === 'didReceiveSettings') {
+          draw(message.payload && message.payload.settings ? message.payload.settings : {})
+        }
+      }
+      for (const id of ['host', 'port', 'token']) {
+        document.getElementById(id).addEventListener('change', saveGlobal)
+      }
+    }
+
+    function saveGlobal() {
+      websocket.send(JSON.stringify({
+        event: 'setGlobalSettings',
+        context: uuid,
+        payload: {
+          host: document.getElementById('host').value,
+          port: Number(document.getElementById('port').value),
+          token: document.getElementById('token').value,
+        },
+      }))
+    }
+
+    function draw(settings) {
+      const kind = String(action.action || '').split('.').pop()
+      const root = document.getElementById('fields')
+      root.innerHTML = ''
+      document.getElementById('hint').textContent = hints[kind] || ''
+      const add = (id, label, value, type) => {
+        const labelNode = document.createElement('label')
+        labelNode.textContent = label + ' '
+        const input = document.createElement(type === 'select' ? 'select' : 'input')
+        input.id = id
+        if (type !== 'select') {
+          input.value = value ?? ''
+          if (type === 'number') input.type = 'number'
+        }
+        input.addEventListener('change', saveAction)
+        labelNode.appendChild(input)
+        root.appendChild(labelNode)
+        return input
+      }
+      if (kind === 'go-slide') add('slide', 'Slide index', settings.slide ?? 0, 'number')
+      if (kind === 'go-item') add('item', 'Item index', settings.item ?? 0, 'number')
+      if (kind === 'look' || kind === 'macro' || kind === 'route') {
+        if (kind === 'look') add('look', 'Look', settings.look || 'Audience')
+        if (kind === 'macro') add('cue', 'Cue', settings.cue || 'blackout')
+        if (kind !== 'macro') add('output', 'Output id', settings.output || '')
+      }
+      if (kind.startsWith('timer') || kind === 'timer-title') {
+        add('name', 'Timer name', settings.name || (kind === 'timer-title' ? '' : 'Sermon'))
+      }
+      if (kind === 'timer-start' || kind === 'timer-reset') {
+        add('mode', 'Mode', settings.mode || 'countdown')
+        add('seconds', 'Seconds', settings.seconds ?? 1500, 'number')
+        add('until', 'Until (ISO)', settings.until || '')
+      }
+      if (kind === 'background') {
+        add('media', 'Media id', settings.media || '')
+        add('scope', 'Scope (item or slide)', settings.scope || 'item')
+      }
+      if (kind === 'route') {
+        add('receiver', 'Receiver id', settings.receiver || '')
+        add('receiverName', 'Display name', settings.receiverName || 'AirPlay')
+        add('resolution', 'Resolution', settings.resolution || '1080p')
+        add('frameRate', 'Frame rate', settings.frameRate ?? 30, 'number')
+      }
+    }
+
+    function saveAction() {
+      const settings = {}
+      for (const input of document.querySelectorAll('#fields input')) {
+        settings[input.id] = input.type === 'number' ? Number(input.value) : input.value
+      }
+      websocket.send(JSON.stringify({ event: 'setSettings', context, payload: settings }))
+    }
+  </script>
+</body>
+</html>

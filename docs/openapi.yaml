@@ -17,7 +17,10 @@ paths:
       summary: Preview, Live, and which layers are cleared
       responses:
         "200":
-          description: Live state
+          description: >
+            Live state. Includes liveIndex, previewIndex, slideCount, service,
+            live and preview slide objects (title, item, lines), cleared layer
+            names, logo (whether the logo is showing), and itemIndex.
   /v1/next:
     post:
       summary: Advance one slide
@@ -217,6 +220,53 @@ paths:
       responses:
         "200":
           description: Updated live state
+  /v1/logo:
+    post:
+      summary: Show, hide, or toggle the logo
+      description: >
+        Omitting enabled toggles. True clears to the logo. False hides the logo.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated live state
+  /v1/media:
+    get:
+      summary: Media bin
+      responses:
+        "200":
+          description: id, name, and kind for each imported still or muted video
+  /v1/media/{id}/background:
+    post:
+      summary: Use a media-bin file as the background
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope:
+                  type: string
+                  enum: [item, slide]
+                  description: item sets the live plan item. slide sets only the live slide. Default is item.
+      responses:
+        "200":
+          description: Updated live state
+        "400":
+          description: Unknown media id, nothing live, or scope other than item or slide
   /v1/plugins:
     get:
       summary: Output and input plugins, including unavailable vendor cards
@@ -226,6 +276,9 @@ paths:
   /v1/events:
     get:
       summary: WebSocket of live-state changes
+      description: >
+        Text frames are the live-state JSON from the same payload as GET /v1/live.
+        Timer readings are not included. They move only on GET /v1/timers and GET /v1/status.
       responses:
         "101":
           description: Upgrade to WebSocket. Text frames are the live-state JSON.

@@ -94,9 +94,12 @@ Bound to `127.0.0.1` only. Default port 8742.
 | GET | `/v1/cues` | Clear all, clear lyrics, clear lower third, blackout |
 | POST | `/v1/cues/{id}/fire` | Run a cue |
 | GET | `/v1/plugins` | NDI, HX3, DeckLink, AJA, displays |
-| GET | `/v1/events` | WebSocket. Server pushes live state as text frames. |
+| GET | `/v1/events` | WebSocket. Server pushes live state as text frames. Timer ticks are not on this stream. |
+| POST | `/v1/logo` | `{}` toggles the logo. `{"enabled": false}` hides it. |
+| GET | `/v1/media` | Media bin (`id`, `name`, `kind`) |
+| POST | `/v1/media/{id}/background` | `{"scope":"item"}` or `{"scope":"slide"}` |
 
-`docs/openapi.yaml` describes the same surface. Companion, Stream Deck, and OSC are not in this milestone. They should call this API rather than grow a second control path.
+`docs/openapi.yaml` describes the same surface. The router in `Sources/PresentationCore/ControlServer.swift` is the full route list. Day-one Companion and Stream Deck modules live in `integrations/` and call this API.
 
 MCP server:
 
@@ -159,7 +162,7 @@ Workspaces are Sunday Services, Youth, VBS, and Life Recovery. Each has its own 
 
 Plan sources are the Planning App (re-download into the offline cache), Planning Center Services (official OAuth, client id and secret you provide), and a Subsplash slot that stays closed until that API is confirmed. PowerPoint can keep pictures or come in as text only. Keynote exports through Keynote when it is installed, otherwise use a PDF or PowerPoint export. Google sign-in is later; a downloaded PowerPoint or PDF imports now. A service can be written back out as a PDF.
 
-`companion-module/` is a Bitfocus Companion module for the HTTP API. `streamdeck-plugin/` is a Stream Deck skeleton that calls the same API.
+`companion-module/` is a Bitfocus Companion module for the HTTP API. `streamdeck-plugin/` is a Stream Deck skeleton that calls the same API. The TypeScript surfaces in `integrations/` are the day-one Companion module and Stream Deck plugin; each folder has install notes.
 
 ## Milestone 2
 

@@ -1,0 +1,28 @@
+{
+  "name": "companion-module-presentationapp",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Bitfocus Companion module for PresentationApp.",
+  "license": "MIT",
+  "engines": {
+    "node": "^22.20 || ^26.5"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js --external:@companion-module/base",
+    "test": "vitest run",
+    "lint": "eslint src test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@companion-module/base": "2.2.2",
+    "presentation-control": "file:../presentation-control"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "esbuild": "^0.25.12",
+    "eslint": "^9.39.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^3.2.4"
+  }
+}

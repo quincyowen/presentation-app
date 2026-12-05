@@ -74,6 +74,10 @@ public protocol ShowControl: AnyObject {
     func apiImportPlanningCenter(_ body: [String: Any]) throws -> [String: Any]
     func apiRouteOutput(_ id: UUID, _ body: [String: Any]) throws -> [String: Any]
     func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any]
+    /// `enabled == nil` toggles. True shows the logo. False hides it.
+    func apiSetLogo(enabled: Bool?)
+    func apiMedia() -> [[String: Any]]
+    func apiSetBackground(id: String, scope: String) throws -> [String: Any]
     func apiMotion() -> [String: Any]
     func apiSetMotion(_ body: [String: Any]) throws -> [String: Any]
     func apiPlan() -> [String: Any]
@@ -130,6 +134,11 @@ extension ShowControl {
         throw PluginError.unavailable("not available in this build yet")
     }
     func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
+    func apiSetLogo(enabled: Bool?) {}
+    func apiMedia() -> [[String: Any]] { [] }
+    func apiSetBackground(id: String, scope: String) throws -> [String: Any] {
         throw PluginError.unavailable("not available in this build yet")
     }
     func apiMotion() -> [String: Any] { ["looks": MotionLibrary.listJSON(), "current": ["look": MotionLibrary.defaultLook]] }
@@ -432,6 +441,57 @@ public final class ControlRouter {
             if method == "POST" && segments == ["v1", "shutdown"] {
                 control.apiShutdown()
                 return .ok(["shuttingDown": true])
+            }
+            if method == "POST" && segments == ["v1", "logo"] {
+                let enabled: Bool? = json.keys.contains("enabled") ? APIFlag.value(json["enabled"], fallback: true) : nil
+                if let mediaLibrary {
+                    if let enabled {
+                        _ = mediaLibrary.setLogoVisible(enabled)
+                    } else {
+                        _ = mediaLibrary.toggleLogo()
+                    }
+                } else {
+                    control.apiSetLogo(enabled: enabled)
+                }
+                return .ok(control.apiLive())
+            }
+            if method == "GET" && segments == ["v1", "media"] {
+                if let mediaLibrary {
+                    let response = try mediaLibrary.handle(method: method, segments: segments, query: queryMap(path), body: json)
+                    var payload = response.json as? [String: Any] ?? [:]
+                    let items = payload["items"] as? [[String: Any]] ?? []
+                    payload["media"] = items.map { item in
+                        ["id": item["id"] ?? "", "name": item["name"] ?? "", "kind": item["kind"] ?? ""]
+                    }
+                    return .ok(payload)
+                }
+                return .ok(["media": control.apiMedia()])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "media" && segments[3] == "background" {
+                let rawScope = APIText.clean(json["scope"] ?? json["target"])
+                let scope: String
+                if rawScope.isEmpty || rawScope == "item" {
+                    scope = "item"
+                } else if rawScope == "slide" {
+                    scope = "slide"
+                } else {
+                    return .error(400, "scope must be slide or item")
+                }
+                let mediaID = (segments[2].removingPercentEncoding ?? segments[2]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !mediaID.isEmpty else { return .error(400, "Bad media id") }
+                if let mediaLibrary {
+                    let live = control.apiLive()
+                    let itemIndex = live["itemIndex"] as? Int
+                    let slideID = (live["live"] as? [String: Any])?["id"] as? String
+                    if scope == "slide" {
+                        _ = try mediaLibrary.setBackground(itemID: mediaID, orderIndex: nil, slideID: slideID)
+                    } else {
+                        guard let itemIndex, itemIndex >= 0 else { return .error(409, "Nothing is live") }
+                        _ = try mediaLibrary.setBackground(itemID: mediaID, orderIndex: itemIndex, slideID: nil)
+                    }
+                    return .ok(control.apiLive())
+                }
+                return .ok(try control.apiSetBackground(id: mediaID, scope: scope))
             }
             if segments.count >= 2, segments[0] == "v1", (segments[1] == "media" || segments[1] == "logo") {
                 guard let mediaLibrary else { return .error(400, "not available in this build yet") }

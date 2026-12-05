@@ -820,6 +820,8 @@ final class Engine: ObservableObject, ShowControl {
                 "preview": self.slideJSON(preview),
                 "announcement": self.announcement,
                 "overlay": self.overlay,
+                "logo": self.showingLogo,
+                "itemIndex": slide?.itemIndex ?? -1,
                 "cleared": self.cleared.map(\.rawValue).sorted(),
                 "layers": LayerKind.stackOrder.map(\.rawValue) + [LayerKind.audio.rawValue],
             ]
@@ -942,6 +944,7 @@ final class Engine: ObservableObject, ShowControl {
         return [
             "id": slide.id.uuidString,
             "title": slide.itemTitle,
+            "item": slide.itemIndex,
             "type": slide.itemType.rawValue,
             "section": slide.sectionLabel,
             "lines": slide.lines,

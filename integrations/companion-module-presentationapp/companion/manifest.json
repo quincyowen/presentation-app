@@ -1,0 +1,22 @@
+{
+	"type": "connection",
+	"id": "presentationapp",
+	"name": "PresentationApp",
+	"shortname": "Present",
+	"description": "Control PresentationApp over its local HTTP and WebSocket API.",
+	"version": "0.1.0",
+	"license": "MIT",
+	"repository": "https://origin.cursor.com/judson-bartels/presentation-app",
+	"bugs": "https://origin.cursor.com/judson-bartels/presentation-app",
+	"maintainers": [{ "name": "Quincy Owen" }],
+	"legacyIds": [],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "2.2.2",
+		"entrypoint": "../dist/index.js"
+	},
+	"manufacturer": "Quincy Owen",
+	"products": ["PresentationApp"],
+	"keywords": ["presentation", "church", "streamdeck"]
+}
