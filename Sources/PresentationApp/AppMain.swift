@@ -24,6 +24,14 @@ final class AppModel: ObservableObject {
     let error: String?
 
     init() {
+        if CommandLine.arguments.contains("--motion-bench") {
+            engine = nil
+            error = nil
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            let report = MotionBench.report()
+            FileHandle.standardOutput.write(Data((report + "\n").utf8))
+            exit(0)
+        }
         if let directory = SnapshotLaunch.directory() {
             engine = nil
             error = nil

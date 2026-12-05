@@ -1,4 +1,5 @@
 import AppKit
+import IOSurface
 import PresentationCore
 import SwiftUI
 
@@ -13,6 +14,7 @@ struct AudienceModel: Equatable {
     var logoText: String
     var logoImagePath: String? = nil
     var backgroundImagePath: String? = nil
+    var usesLiveMotion: Bool = false
     var blackout: Bool
     var placeholder: String
 
@@ -30,12 +32,53 @@ struct AudienceModel: Equatable {
     )
 }
 
+struct MotionPlate: NSViewRepresentable {
+    var surface: IOSurface
+
+    func makeNSView(context: Context) -> MotionPlateView {
+        let view = MotionPlateView()
+        view.surface = surface
+        return view
+    }
+
+    func updateNSView(_ view: MotionPlateView, context: Context) {
+        view.surface = surface
+    }
+}
+
+final class MotionPlateView: NSView {
+    var surface: IOSurface? {
+        didSet { layer?.contents = surface }
+    }
+    private var timer: Timer?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.contentsGravity = .resizeAspectFill
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        timer?.invalidate()
+        guard window != nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            self?.layer?.contents = self?.surface
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+}
+
 extension RGBAColor {
     var color: Color { Color(red: r, green: g, blue: b, opacity: a) }
 }
 
 struct AudienceFrame: View {
     var model: AudienceModel
+    var surface: IOSurface? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -79,6 +122,8 @@ struct AudienceFrame: View {
     private var backdrop: some View {
             if model.blackout || model.clearBackground {
                 Color.black
+            } else if model.usesLiveMotion, let surface {
+                MotionPlate(surface: surface)
             } else if let path = model.backgroundImagePath, !MediaKind.isVideo(path), let image = NSImage(contentsOfFile: path) {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
@@ -112,9 +157,9 @@ final class AudienceController: NSObject, ObservableObject, NSWindowDelegate {
         window?.orderFront(nil)
     }
 
-    func sync(_ model: AudienceModel) {
+    func sync(_ model: AudienceModel, surface: IOSurface? = nil) {
         if window == nil { open() }
-        host?.rootView = AudienceFrame(model: model)
+        host?.rootView = AudienceFrame(model: model, surface: model.usesLiveMotion ? surface : nil)
     }
 
     /// Returns false when a physical display was requested and refused.

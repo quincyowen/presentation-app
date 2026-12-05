@@ -15,6 +15,9 @@ struct OperatorView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if mode == "Show" {
+                MotionPicker(engine: engine)
+            }
             if mode == "Library" {
                 LibraryView(engine: engine)
             } else {
@@ -55,7 +58,8 @@ struct OperatorView: View {
                         guard let url = urls.first else { return }
                         engine.importMedia(urls: [url])
                         if let path = engine.catalog.media?.last?.path { engine.assignMedia(path: path, toSlide: index) }
-                    }
+                    },
+                    liveSurface: engine.motionSurface()
                 )
             }
         }
@@ -67,11 +71,11 @@ struct OperatorView: View {
         .onAppear {
             installKeys()
             audience.open()
-            audience.sync(liveModel)
+            audience.sync(audienceModel, surface: engine.motionSurface())
             keepOperatorOnPrimaryDisplay()
         }
         .onChange(of: audienceToken) { _, _ in
-            audience.sync(liveModel)
+            audience.sync(audienceModel, surface: engine.motionSurface())
         }
     }
 
@@ -117,7 +121,13 @@ struct OperatorView: View {
     }
 
     private var liveModel: AudienceModel {
-        BoothBuilder.liveModel(catalog: engine.catalog, session: session)
+        BoothBuilder.liveModel(catalog: engine.catalog, session: session, backgroundPath: engine.liveBackgroundPath(), logoPath: engine.catalog.logoPath)
+    }
+
+    private var audienceModel: AudienceModel {
+        var model = liveModel
+        model.usesLiveMotion = engine.liveBackgroundPath() == nil && !engine.cleared.contains(.background)
+        return model
     }
 
     private var nextModel: AudienceModel {
@@ -140,7 +150,7 @@ struct OperatorView: View {
             audienceChoice = ""
             _ = audience.place(displayID: nil)
             engine.statusLine = "Audience stays in a window. A physical display is not taken while PRESENTATION_KEEP_DISPLAYS is set."
-            audience.sync(liveModel)
+            audience.sync(audienceModel, surface: engine.motionSurface())
             return
         }
         let accepted = audience.place(displayID: id.isEmpty ? nil : id)
@@ -156,7 +166,7 @@ struct OperatorView: View {
             _ = audience.place(displayID: nil)
             engine.statusLine = "That display is not available. Audience stays in a window."
         }
-        audience.sync(liveModel)
+        audience.sync(audienceModel, surface: engine.motionSurface())
     }
 
     private func keepOperatorOnPrimaryDisplay() {
@@ -203,7 +213,7 @@ struct OperatorView: View {
                 Button("Add output") { showAdd = true }
                 Button("Show audience window") {
                     audience.open()
-                    audience.sync(liveModel)
+                    audience.sync(audienceModel, surface: engine.motionSurface())
                 }
             }
             ScrollView {
