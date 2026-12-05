@@ -64,6 +64,10 @@ let tools: [[String: Any]] = [
     tool("pick_look", "Switch the program output preset", ["name": stringSchema("Audience, Lower third, Full mix, or Lobby")]),
     tool("set_output_look", "Set the look (preset) of one output", ["output": stringSchema("Output id from list_outputs"), "look": stringSchema("Look name, such as Audience or Lower third (default Audience)")]),
     tool("set_looks", "Set the look of several outputs at once", ["looks": ["type": "array", "description": "Up to 16 entries", "items": ["type": "object", "properties": ["output": stringSchema("Output id"), "look": stringSchema("Look name")]]]]),
+    tool("apply_lyric_rules", "Apply lyric rules to a song", ["song": stringSchema("Song id or title"), "rules": stringSchema("Rules text, such as lines_per_slide = 2")]),
+    tool("import_planning_center", "Build a service from an offline Planning Center JSON file or fixture. No sign-in.", ["path": stringSchema("Optional .json path"), "plan": stringSchema("Optional plan title for the built-in offline fixture")]),
+    tool("route_output", "Assign an AirPlay receiver to an output", ["output": stringSchema("Output id"), "receiver": stringSchema("Receiver id"), "name": stringSchema("Display name"), "resolution": stringSchema("720p, 1080p, or 4k")]),
+    tool("set_output_layers", "Choose which layers an output shows", ["output": stringSchema("Output id"), "layers": ["type": "array", "items": stringSchema("Layer name"), "description": "Visual layers"]]),
     tool("show_scripture", "Look up a reference in an imported Bible", ["reference": stringSchema("For example jn 3 16-18")]),
     tool("sunday_lock", "Freeze or unfreeze setup changes", ["enabled": ["type": "boolean", "description": "True locks setup"]]),
     tool("checklist", "Pre-service checklist"),
@@ -154,6 +158,10 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
         return callAPI(method: "POST", path: "/v1/transport/fade", body: ["seconds": arguments["seconds"]?.any as? Double ?? 4])
     case "set_output_look": return runCoreTool(SetOutputLookTool.requests(coreArguments(arguments)))
     case "set_looks": return runCoreTool(SetLooksTool.requests(coreArguments(arguments)))
+    case "apply_lyric_rules": return runCoreTool(BuildLyricRulesTool.requests(coreArguments(arguments)))
+    case "import_planning_center": return runCoreTool(PlanningCenterImportTool.requests(coreArguments(arguments)))
+    case "route_output": return runCoreTool(OutputRouteTool.requests(coreArguments(arguments)))
+    case "set_output_layers": return runCoreTool(OutputLayersTool.requests(coreArguments(arguments)))
     default: return "{\"error\":\"unknown tool\"}"
     }
 }

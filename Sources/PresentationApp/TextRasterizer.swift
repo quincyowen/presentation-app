@@ -47,6 +47,11 @@ enum TextRasterizer {
             context.fill(card)
             drawBlock(capped, reference: nil, style: style, in: context, rect: card.insetBy(dx: 36, dy: 24), referenceAtBottom: false)
         case .overlay:
+            if let imagePath, let image = NSImage(contentsOfFile: imagePath) {
+                let box = CGRect(x: CGFloat(width) * 0.3, y: CGFloat(height) * 0.25, width: CGFloat(width) * 0.4, height: CGFloat(height) * 0.5)
+                drawImage(image, in: context, bounds: box)
+                return
+            }
             let chip = CGRect(x: CGFloat(width) - 360, y: 36, width: 320, height: 84)
             context.setFillColor(cg(style.barColor))
             context.fill(chip)

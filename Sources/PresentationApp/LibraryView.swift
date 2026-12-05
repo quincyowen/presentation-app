@@ -1,5 +1,7 @@
+import AppKit
 import PresentationCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @ObservedObject var engine: Engine
@@ -56,6 +58,18 @@ struct LibraryView: View {
                 }
             }
             Button("New song") { newSong() }
+                .buttonStyle(.bordered)
+            Text("Media")
+                .font(.headline)
+                .padding(.top, 8)
+            ForEach(engine.catalog.media ?? []) { asset in
+                Text("\(asset.name) · \(asset.kind == "video" ? "muted video" : "image")")
+                    .font(.caption)
+                    .lineLimit(1)
+            }
+            Button("Add media") { pickMedia() }
+                .buttonStyle(.bordered)
+            Button("Import logo") { pickLogo() }
                 .buttonStyle(.bordered)
         }
         .padding(12)
@@ -186,6 +200,25 @@ struct LibraryView: View {
         guard let id else { return }
         selectedID = id
         engine.addSongToService(id: id)
+    }
+
+    private func pickMedia() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image, .movie]
+        panel.begin { response in
+            guard response == .OK else { return }
+            engine.importMedia(urls: panel.urls)
+        }
+    }
+
+    private func pickLogo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            engine.importLogo(url: url)
+        }
     }
 
     private func deleteSelected() {

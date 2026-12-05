@@ -114,7 +114,7 @@ extension Engine {
         rebuildPlanFromCatalog()
     }
 
-    private func rebuildPlanFromCatalog() {
+    func rebuildPlanFromCatalog() {
         let title = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemTitle : nil
         let section = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].sectionLabel : nil
         plan = CatalogPlan.make(from: catalog)

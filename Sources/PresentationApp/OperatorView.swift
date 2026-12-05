@@ -10,6 +10,7 @@ struct OperatorView: View {
     @State private var showSetup = false
     @State private var audienceChoice = ""
     @State private var remoteNDI = ""
+    @State private var scriptureDraft = "John 3:16-18"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,7 +25,7 @@ struct OperatorView: View {
                     items: BoothBuilder.items(catalog: engine.catalog, currentItem: currentItem),
                     itemTitle: currentSlide?.itemTitle ?? "",
                     thumbs: BoothBuilder.thumbs(plan: engine.plan, item: currentItem, liveIndex: engine.liveIndex),
-                    live: liveModel,
+                    live: BoothBuilder.liveModel(catalog: engine.catalog, session: session, backgroundPath: engine.liveBackgroundPath(), logoPath: engine.catalog.logoPath),
                     upcoming: nextModel,
                     slidePosition: slidePosition,
                     audienceChoices: audienceChoices,
@@ -40,7 +41,21 @@ struct OperatorView: View {
                     onLogo: { engine.clearToLogo() },
                     onClearAll: { engine.clearAll() },
                     onAudience: { chooseAudience($0) },
-                    onBackground: { engine.selectBackground(id: $0) }
+                    onBackground: { engine.selectBackground(id: $0) },
+                    scriptureText: $scriptureDraft,
+                    onScripture: { reference in
+                        do { try engine.showScripture(reference) } catch { engine.statusLine = error.localizedDescription }
+                    },
+                    onDropItem: { index, urls in
+                        guard let url = urls.first else { return }
+                        engine.importMedia(urls: [url])
+                        if let path = engine.catalog.media?.last?.path { engine.assignMedia(path: path, toItem: index) }
+                    },
+                    onDropSlide: { index, urls in
+                        guard let url = urls.first else { return }
+                        engine.importMedia(urls: [url])
+                        if let path = engine.catalog.media?.last?.path { engine.assignMedia(path: path, toSlide: index) }
+                    }
                 )
             }
         }

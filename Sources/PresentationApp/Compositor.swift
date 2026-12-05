@@ -20,6 +20,9 @@ final class Compositor {
     private var message: TextPair
     private var liveTexture: MTLTexture
     private var blank: MTLTexture
+    private var backgroundTexture: MTLTexture!
+    private var backgroundSurface: IOSurface!
+    private var backgroundToken = ""
     private var outputTargets: [UUID: OutputTarget] = [:]
     private var senderBuffers: [UUID: [MTLBuffer?]] = [:]
     private var senderBufferAddresses: [UUID: [UInt]] = [:]
@@ -65,6 +68,9 @@ final class Compositor {
         message = try TextPair(device: device, size: canonical)
         liveTexture = try Self.texture(device: device, size: canonical).texture
         blank = try Self.texture(device: device, size: canonical).texture
+        let background = try Self.texture(device: device, size: canonical)
+        backgroundTexture = background.texture
+        backgroundSurface = background.surface
         mach_timebase_info(&timebase)
     }
 
@@ -159,6 +165,7 @@ final class Compositor {
         let frame = snapshot
         snapshotLock.unlock()
         updateText(frame)
+        refreshBackground(frame)
         if let path = frame.slideImagePath, MediaKind.isVideo(path), !frame.slideCleared {
             _ = media?.blit(into: slide.currentSurface)
         }
@@ -237,7 +244,7 @@ final class Compositor {
             let target = target(for: output)
             var uniforms = compositeUniforms(frame: frame, output: output, frameIndex: composedFrame)
             encoder.setComputePipelineState(composite)
-            encoder.setTexture(blank, index: 0)
+            encoder.setTexture(frame.backgroundCleared ? blank : backgroundTexture, index: 0)
             encoder.setTexture(frame.liveCleared ? blank : liveTexture, index: 1)
             encoder.setTexture(slide.current, index: 2)
             encoder.setTexture(slide.previous, index: 3)
@@ -357,6 +364,21 @@ final class Compositor {
         statsLock.unlock()
     }
 
+    private func refreshBackground(_ frame: RenderSnapshot) {
+        guard !frame.backgroundCleared else { return }
+        let video = frame.backgroundMediaPath.map(MediaKind.isVideo) == true
+        let slideVideo = frame.slideImagePath.map(MediaKind.isVideo) == true && !frame.slideCleared
+        if video, !slideVideo, let path = frame.backgroundMediaPath {
+            media?.play(path: path)
+            _ = media?.blit(into: backgroundSurface)
+            return
+        }
+        let token = "\(frame.screen.r),\(frame.screen.g),\(frame.screen.b)|\(frame.background.r),\(frame.background.g),\(frame.background.b)|\(frame.backgroundMediaPath ?? "")"
+        guard token != backgroundToken else { return }
+        backgroundToken = token
+        BackgroundCanvas.draw(surface: backgroundSurface, top: frame.screen, bottom: frame.background, imagePath: frame.backgroundMediaPath)
+    }
+
     private func updateText(_ frame: RenderSnapshot) {
         let styles = frame.styles
         slide.update(
@@ -385,12 +407,13 @@ final class Compositor {
             hook: frame.transitions[.announcements] ?? .cut
         )
         overlay.update(
-            token: frame.overlayCleared ? "cleared" : frame.overlay,
+            token: frame.overlayCleared ? "cleared" : "\(frame.overlay)|\(frame.logoImagePath ?? "")",
             lines: frame.overlayCleared ? [] : [frame.overlay],
             reference: nil,
             style: styles.overlay,
             role: .overlay,
-            hook: frame.transitions[.overlay] ?? .cut
+            hook: frame.transitions[.overlay] ?? .cut,
+            imagePath: frame.overlayCleared ? nil : frame.logoImagePath
         )
         message.update(
             token: frame.messageCleared ? "cleared" : frame.message,
@@ -425,6 +448,7 @@ final class Compositor {
         let background = frame.backgroundCleared ? RGBAColor.clear : frame.background
         uniforms.screenColor = premultiplied(screen)
         uniforms.backgroundColor = premultiplied(background)
+        uniforms.backgroundImage = frame.backgroundCleared ? 0 : 1
         uniforms.showMark = output.timingMark ? 1 : 0
         uniforms.frameIndex = UInt32(truncatingIfNeeded: frameIndex)
         uniforms.width = UInt32(output.width)

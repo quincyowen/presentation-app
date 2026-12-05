@@ -11,6 +11,8 @@ struct AudienceModel: Equatable {
     var clearBackground: Bool
     var logo: Bool
     var logoText: String
+    var logoImagePath: String? = nil
+    var backgroundImagePath: String? = nil
     var blackout: Bool
     var placeholder: String
 
@@ -42,8 +44,10 @@ struct AudienceFrame: View {
                 backdrop
                 if model.blackout {
                     Color.black
-                } else if model.logo {
-                    logoMark(size: lyricSize)
+            } else if model.logo, let path = model.logoImagePath, let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image).resizable().scaledToFit().frame(width: geo.size.width * 0.42, height: geo.size.height * 0.42)
+            } else if model.logo {
+                logoMark(size: lyricSize)
                 } else if model.clearWords {
                     Color.clear
                 } else if model.lines.isEmpty {
@@ -73,11 +77,13 @@ struct AudienceFrame: View {
 
     @ViewBuilder
     private var backdrop: some View {
-        if model.blackout || model.clearBackground {
-            Color.black
-        } else {
-            LinearGradient(colors: [model.top.color, model.bottom.color], startPoint: .top, endPoint: .bottom)
-        }
+            if model.blackout || model.clearBackground {
+                Color.black
+            } else if let path = model.backgroundImagePath, !MediaKind.isVideo(path), let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                LinearGradient(colors: [model.top.color, model.bottom.color], startPoint: .top, endPoint: .bottom)
+            }
     }
 
     private func logoMark(size: CGFloat) -> some View {

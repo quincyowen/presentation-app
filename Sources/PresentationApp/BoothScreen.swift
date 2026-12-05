@@ -73,7 +73,7 @@ enum BoothBuilder {
         return (.black, .black)
     }
 
-    static func liveModel(catalog: SongCatalog, session: OperatorSession) -> AudienceModel {
+    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil) -> AudienceModel {
         let colors = background(in: catalog)
         let blackout = LayerKind.stackOrder.allSatisfy { session.cleared.contains($0) }
         let slide = session.liveSlide
@@ -86,6 +86,8 @@ enum BoothBuilder {
             clearBackground: session.cleared.contains(.background),
             logo: session.showingLogo && !blackout,
             logoText: catalog.organizationName,
+            logoImagePath: session.showingLogo ? logoPath : nil,
+            backgroundImagePath: blackout ? nil : backgroundPath,
             blackout: blackout,
             placeholder: ""
         )
@@ -133,6 +135,10 @@ struct BoothScreen: View {
     var onClearAll: () -> Void
     var onAudience: (String) -> Void
     var onBackground: (String) -> Void
+    var scriptureText: Binding<String> = .constant("")
+    var onScripture: (String) -> Void = { _ in }
+    var onDropItem: (Int, [URL]) -> Void = { _, _ in }
+    var onDropSlide: (Int, [URL]) -> Void = { _, _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -180,6 +186,9 @@ struct BoothScreen: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                         .buttonStyle(.plain)
+                        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                            loadDrop(providers) { onDropItem(item.id, $0) }
+                        }
                     }
                 }
             }
@@ -247,6 +256,9 @@ struct BoothScreen: View {
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
+                        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                            loadDrop(providers) { onDropSlide(thumb.id, $0) }
+                        }
                     }
                     if row.count < columns {
                         ForEach(0..<(columns - row.count), id: \.self) { _ in
@@ -342,6 +354,16 @@ struct BoothScreen: View {
         HStack(spacing: 16) {
             choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
             choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
+            TextField("John 3:16-18", text: scriptureText)
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 180)
+            Button("Scripture") { onScripture(scriptureText.wrappedValue) }
+                .buttonStyle(.plain)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.08))
+                .clipShape(Capsule())
             Spacer()
             Text(organization)
                 .font(.caption)
@@ -354,6 +376,20 @@ struct BoothScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+
+    private func loadDrop(_ providers: [NSItemProvider], assign: @escaping ([URL]) -> Void) -> Bool {
+        var urls: [URL] = []
+        let group = DispatchGroup()
+        for provider in providers {
+            group.enter()
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                if let url { urls.append(url) }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { assign(urls) }
+        return !providers.isEmpty
     }
 
     private func choiceRow(title: String, choices: [BoothChoice], selected: String, action: @escaping (String) -> Void) -> some View {

@@ -66,6 +66,10 @@ public protocol ShowControl: AnyObject {
     func apiTransportImmediate(_ enabled: Bool)
     func apiLoadDemoService() throws
     func apiClearToLogo()
+    func apiApplyLyricRules(_ body: [String: Any]) throws -> [String: Any]
+    func apiImportPlanningCenter(_ body: [String: Any]) throws -> [String: Any]
+    func apiRouteOutput(_ id: UUID, _ body: [String: Any]) throws -> [String: Any]
+    func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any]
 }
 
 extension ShowControl {
@@ -108,6 +112,18 @@ extension ShowControl {
     func apiTransportImmediate(_ enabled: Bool) {}
     func apiLoadDemoService() throws {}
     func apiClearToLogo() {}
+    func apiApplyLyricRules(_ body: [String: Any]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
+    func apiImportPlanningCenter(_ body: [String: Any]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
+    func apiRouteOutput(_ id: UUID, _ body: [String: Any]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
+    func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
 }
 
 public struct ControlResponse {
@@ -153,6 +169,12 @@ public final class ControlRouter {
                 try control.apiLoadDemoService()
                 return .ok(control.apiLive())
             }
+            if method == "POST" && segments == ["v1", "build", "lyric-rules"] {
+                return .ok(try control.apiApplyLyricRules(json))
+            }
+            if method == "POST" && segments == ["v1", "sources", "planning-center", "import"] {
+                return .ok(try control.apiImportPlanningCenter(json))
+            }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "layers" && segments[3] == "clear" {
                 control.apiClearLayer(segments[2]); return .ok(control.apiLive())
             }
@@ -195,6 +217,15 @@ public final class ControlRouter {
                 guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
                 control.apiRemoveOutput(uuid)
                 return .ok(["removed": segments[2]])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "outputs" && segments[3] == "route" {
+                guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
+                return .ok(try control.apiRouteOutput(uuid, json))
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "outputs" && segments[3] == "layers" {
+                guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }
+                let names = json["layers"] as? [String] ?? []
+                return .ok(try control.apiSetOutputLayers(uuid, names))
             }
             if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "outputs" && segments[3] == "preset" {
                 guard let uuid = UUID(uuidString: segments[2]) else { return .error(400, "Bad output id") }

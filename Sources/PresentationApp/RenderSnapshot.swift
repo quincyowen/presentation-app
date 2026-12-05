@@ -37,6 +37,8 @@ struct RenderSnapshot {
     var background = RGBAColor.black
     var screenCleared = false
     var backgroundCleared = false
+    var backgroundMediaPath: String?
+    var logoImagePath: String?
     var liveCleared = false
     var transitions: [LayerKind: TransitionHook] = [:]
     var styles = StyleLibrary.standard()

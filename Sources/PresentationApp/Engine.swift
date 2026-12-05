@@ -598,6 +598,8 @@ final class Engine: ObservableObject, ShowControl {
             background: styles.backgroundColor,
             screenCleared: cleared.contains(.screenColor),
             backgroundCleared: cleared.contains(.background),
+            backgroundMediaPath: liveBackgroundPath(),
+            logoImagePath: showingLogo ? catalog.logoPath : nil,
             liveCleared: cleared.contains(.liveInput) || input.kind == .none,
             transitions: transitions,
             styles: styles,

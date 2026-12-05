@@ -281,6 +281,9 @@ final class ControlRouterTests: XCTestCase {
         XCTAssertEqual(fake.cleared, ["lowerThird"])
         let missing = router.handle(method: "GET", path: "/v1/missing", body: Data())
         XCTAssertEqual(missing.status, 404)
+        let unavailable = router.handle(method: "POST", path: "/v1/build/lyric-rules", body: Data("{}".utf8))
+        XCTAssertEqual(unavailable.status, 400)
+        XCTAssertEqual((unavailable.json as? [String: Any])?["error"] as? String, "not available in this build yet")
     }
 
     func testItemStepAndSectionRoutes() {

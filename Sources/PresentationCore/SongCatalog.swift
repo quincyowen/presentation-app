@@ -6,12 +6,15 @@ public struct CatalogSong: Codable, Equatable, Identifiable {
     public var title: String
     public var author: String
     public var lyrics: String
+    /// Rules file text (`lines_per_slide = 2`) applied to this song. Nil uses the catalog default.
+    public var lyricRules: String?
 
-    public init(id: String, title: String, author: String, lyrics: String) {
+    public init(id: String, title: String, author: String, lyrics: String, lyricRules: String? = nil) {
         self.id = id
         self.title = title
         self.author = author
         self.lyrics = lyrics
+        self.lyricRules = lyricRules
     }
 }
 
@@ -35,14 +38,34 @@ public struct ServiceOrderItem: Codable, Equatable, Identifiable {
     public var kind: String
     public var songID: String?
     public var lines: [String]
+    /// Image or muted video used behind this item.
+    public var mediaPath: String?
 
-    public init(id: String, title: String, kind: String, songID: String?, lines: [String]) {
+    public init(id: String, title: String, kind: String, songID: String?, lines: [String], mediaPath: String? = nil) {
         self.id = id
         self.title = title
         self.kind = kind
         self.songID = songID
         self.lines = lines
+        self.mediaPath = mediaPath
     }
+}
+
+public struct MediaAsset: Codable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var path: String
+    /// image or video. Video backgrounds stay muted.
+    public var kind: String
+
+    public init(id: String, name: String, path: String, kind: String) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.kind = kind
+    }
+
+    public var isVideo: Bool { kind == "video" }
 }
 
 public struct SongCatalog: Codable, Equatable {
@@ -53,8 +76,12 @@ public struct SongCatalog: Codable, Equatable {
     public var order: [ServiceOrderItem]
     public var activeBackgroundID: String
     public var seeded: Bool
+    public var logoPath: String?
+    public var media: [MediaAsset]?
+    /// Slide id to a background file, when one slide should differ from its item.
+    public var slideMedia: [String: String]?
 
-    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool) {
+    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil) {
         self.organizationName = organizationName
         self.serviceTitle = serviceTitle
         self.songs = songs
@@ -62,6 +89,9 @@ public struct SongCatalog: Codable, Equatable {
         self.order = order
         self.activeBackgroundID = activeBackgroundID
         self.seeded = seeded
+        self.logoPath = logoPath
+        self.media = media
+        self.slideMedia = slideMedia
     }
 
     public static func empty() -> SongCatalog {
@@ -172,7 +202,8 @@ public enum CatalogPlan {
         for (itemIndex, item) in catalog.order.enumerated() {
             let itemID = StableID.uuid("item|\(item.id)")
             if item.kind == "song", let songID = item.songID, let song = catalog.songs.first(where: { $0.id == songID }) {
-                let imported = LyricImporter.slides(from: song.lyrics, rules: rules)
+                let songRules = song.lyricRules.map { LyricRulesParser.parse($0) } ?? rules
+                let imported = LyricImporter.slides(from: song.lyrics, rules: songRules)
                 if imported.isEmpty {
                     slides.append(slide(
                         item: item, itemID: itemID, itemIndex: itemIndex, type: .song,

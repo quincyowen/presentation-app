@@ -29,6 +29,10 @@ extension Engine {
            let record = try? JSONDecoder().decode(SundayLockRecord.self, from: data) {
             sundayLock = record.enabled
         }
+        if BibleLibrary.loadAll(library: library).isEmpty {
+            try? library.prepare()
+            try? AtomicFile.write(KJVSample.translation(), to: library.biblesDirectory.appendingPathComponent("kjv-sample.json"))
+        }
         bibleNames = BibleLibrary.loadAll(library: library).map { "\($0.abbreviation) — \($0.name)" }
         if let cached = try? PlanningBundle.loadCached(library: library, linesPerSlide: linesPerSlide), !cached.plan.slides.isEmpty {
             plan = cached.plan
@@ -102,9 +106,7 @@ extension Engine {
             throw PluginError.unavailable("Could not read “\(raw)”. Try something like jn 3 16-18.")
         }
         let bibles = BibleLibrary.loadAll(library: library)
-        guard let bible = bibles.first else {
-            throw PluginError.unavailable("Import a Zefania or OSIS Bible first. Help → Resources lists free downloads. This app does not include Bible text.")
-        }
+        let bible = bibles.first ?? KJVSample.translation()
         let slides = BibleLibrary.slides(passage: passage, bible: bible, linesPerSlide: linesPerSlide)
         let itemIndex = (plan.slides.map(\.itemIndex).max() ?? -1) + 1
         let placed = slides.map { slide -> PlanSlide in
