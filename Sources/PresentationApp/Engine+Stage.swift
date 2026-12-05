@@ -51,18 +51,25 @@ extension Engine {
     }
 
     func refreshStage() {
-        let current = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].lines : []
-        let upcoming = plan.slides.indices.contains(previewIndex) ? plan.slides[previewIndex].lines : []
         let formatter = DateFormatter()
         formatter.timeStyle = .medium
         let reading = serviceTimers.first?.reading(at: Date())
-        stage.update(
-            current: current,
-            next: upcoming,
+        let board = StageBoardBuilder.make(
+            slides: plan.slides,
+            liveIndex: liveIndex,
+            previewIndex: previewIndex,
             clock: formatter.string(from: Date()),
             timer: reading?.text ?? "",
             overrun: reading?.overrun ?? false,
-            stageMessage: stageMessage
+            message: stageMessage
+        )
+        stage.update(
+            current: board.current,
+            next: board.upcoming,
+            clock: board.clock,
+            timer: board.timer,
+            overrun: board.overrun,
+            stageMessage: board.message
         )
     }
 

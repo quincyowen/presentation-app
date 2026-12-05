@@ -683,6 +683,7 @@ final class Engine: ObservableObject, ShowControl {
             if !saved.presets.isEmpty { presets = PresetLibrary.builtIns() + saved.presets.filter { !$0.builtIn } }
             input = saved.input
             autoLoopback = saved.input.kind == .none
+            ensureStageOutput()
             return
         }
         let audience = presets[0]
@@ -693,6 +694,13 @@ final class Engine: ObservableObject, ShowControl {
             make("Lower third", .ndiFull, lower, alpha: true, mark: false, source: "Lower third"),
             make("Virtual", .virtualOutput, full, alpha: true, mark: false, source: "Virtual"),
         ]
+        ensureStageOutput()
+    }
+
+    private func ensureStageOutput() {
+        guard !outputs.contains(where: { $0.ndiSourceName == StagePlacement.ndiName || $0.name == StagePlacement.ndiName }) else { return }
+        let preset = presets.first ?? PresetLibrary.builtIns()[0]
+        outputs.append(make(StagePlacement.ndiName, .ndiFull, preset, alpha: false, mark: false, source: StagePlacement.ndiName))
     }
 
     private func make(_ name: String, _ kind: OutputKind, _ preset: OutputPreset, alpha: Bool, mark: Bool, source: String) -> OutputDescriptor {

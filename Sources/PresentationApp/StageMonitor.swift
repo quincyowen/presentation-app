@@ -29,23 +29,32 @@ final class StageMonitor {
         canvas.needsDisplay = true
     }
 
-    /// The stage stays a normal window on the main screen. The audience output is the window the operator sends to a display.
+    /// Tests set PRESENTATION_KEEP_DISPLAYS so this window stays off the physical screens.
     func followDisplays() {
-        placeAsWindow()
+        let keep = ProcessInfo.processInfo.environment["PRESENTATION_KEEP_DISPLAYS"] == "1"
+        if keep {
+            place(keepDisplays: true, screenX: 0, screenY: 0)
+            return
+        }
+        let frame = DisplayCatalog.primaryScreen()?.visibleFrame ?? .zero
+        place(keepDisplays: false, screenX: frame.minX, screenY: frame.minY)
     }
 
-    private func placeAsWindow() {
-        guard placedOn != "window" else { return }
-        placedOn = "window"
+    private func place(keepDisplays: Bool, screenX: CGFloat, screenY: CGFloat) {
+        let key = keepDisplays ? "offscreen" : "window"
+        guard placedOn != key else { return }
+        placedOn = key
         window.styleMask = [.titled, .resizable, .miniaturizable]
         window.level = .normal
         window.setContentSize(NSSize(width: 960, height: 540))
         window.title = "Stage"
-        if let screen = DisplayCatalog.primaryScreen() {
-            let frame = screen.visibleFrame
-            window.setFrameOrigin(NSPoint(x: frame.minX + 40, y: frame.minY + 40))
+        let origin = StagePlacement.origin(keepDisplays: keepDisplays, screenX: screenX, screenY: screenY)
+        window.setFrameOrigin(NSPoint(x: origin.x, y: origin.y))
+        if StagePlacement.ordersOnScreen(keepDisplays: keepDisplays) {
+            window.orderFrontRegardless()
+        } else {
+            window.orderOut(nil)
         }
-        window.orderFrontRegardless()
     }
 
     func close() {
