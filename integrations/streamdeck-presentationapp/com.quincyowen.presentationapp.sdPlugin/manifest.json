@@ -1,0 +1,40 @@
+{
+  "UUID": "com.quincyowen.presentationapp",
+  "Name": "PresentationApp",
+  "Version": "0.1.0",
+  "Author": "Quincy Owen",
+  "Description": "Control PresentationApp: slides, clears, looks, macros, timers, logo, media backgrounds, and output routing.",
+  "Icon": "imgs/plugin",
+  "Category": "PresentationApp",
+  "CategoryIcon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "CodePathMac": "bin/plugin.js",
+  "PropertyInspectorPath": "ui/inspector.html",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "OS": [
+    { "Platform": "mac", "MinimumVersion": "12" },
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Nodejs": { "Version": "20", "Debug": "enabled" },
+  "Actions": [
+    { "UUID": "com.quincyowen.presentationapp.next", "Name": "Next", "Icon": "imgs/plugin", "Tooltip": "Advance one slide. The title shows the current slide.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.previous", "Name": "Previous", "Icon": "imgs/plugin", "Tooltip": "Go back one slide.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.go-slide", "Name": "Go to slide", "Icon": "imgs/plugin", "Tooltip": "Take a slide live. The first slide is 0.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.go-item", "Name": "Go to item", "Icon": "imgs/plugin", "Tooltip": "Take a plan item live. The first item is 0.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.clear-words", "Name": "Clear words", "Icon": "imgs/plugin", "Tooltip": "Clear the slide and the lower third.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.clear-background", "Name": "Clear background", "Icon": "imgs/plugin", "Tooltip": "Clear the background layer.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.clear-logo", "Name": "Clear logo", "Icon": "imgs/plugin", "Tooltip": "Hide the logo.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.clear-all", "Name": "Clear all", "Icon": "imgs/plugin", "Tooltip": "Clear every layer.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.look", "Name": "Apply Look", "Icon": "imgs/plugin", "Tooltip": "Apply a Look. Leave output blank for the program output.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.macro", "Name": "Fire macro", "Icon": "imgs/plugin", "Tooltip": "Run a cue: clear-all, clear-lyrics, clear-lower-third, or blackout.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.timer-start", "Name": "Start timer", "Icon": "imgs/plugin", "Tooltip": "Start a timer. The title shows its value.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.timer-stop", "Name": "Stop timer", "Icon": "imgs/plugin", "Tooltip": "Remove a timer. There is no pause.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.timer-reset", "Name": "Reset timer", "Icon": "imgs/plugin", "Tooltip": "Start the timer again from the length on this key.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.logo", "Name": "Toggle logo", "Icon": "imgs/plugin", "Tooltip": "Show or hide the logo.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.background", "Name": "Set background", "Icon": "imgs/plugin", "Tooltip": "Use a media-bin file as the background.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.route", "Name": "Route output", "Icon": "imgs/plugin", "Tooltip": "Assign an AirPlay receiver to an output.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.slide-title", "Name": "Current slide", "Icon": "imgs/plugin", "Tooltip": "Shows the current slide text.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] },
+    { "UUID": "com.quincyowen.presentationapp.timer-title", "Name": "Timer", "Icon": "imgs/plugin", "Tooltip": "Shows a timer value.", "Controllers": ["Keypad"], "States": [{ "Image": "imgs/plugin" }] }
+  ]
+}

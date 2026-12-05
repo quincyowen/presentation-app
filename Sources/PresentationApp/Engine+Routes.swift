@@ -176,4 +176,49 @@ extension Engine {
         publishSnapshot()
         statusLine = MediaBin.kind(for: path) == "video" ? "Video background is muted." : "Background set on this slide."
     }
+
+    func apiSetLogo(enabled: Bool?) {
+        onMain {
+            let turnOn = enabled ?? !self.showingLogo
+            if turnOn {
+                self.clearToLogo()
+            } else {
+                self.showingLogo = false
+                self.overlay = ""
+                self.cleared.insert(.overlay)
+                self.publishSnapshot()
+                self.broadcast()
+            }
+        }
+    }
+
+    func apiMedia() -> [[String: Any]] {
+        onMain {
+            (self.catalog.media ?? []).map { ["id": $0.id, "name": $0.name, "kind": $0.kind] }
+        }
+    }
+
+    func apiSetBackground(id: String, scope: String) throws -> [String: Any] {
+        try onMain {
+            guard let asset = (self.catalog.media ?? []).first(where: { $0.id == id }) else {
+                throw PluginError.unavailable("No media \(id).")
+            }
+            guard self.plan.slides.indices.contains(self.liveIndex) else {
+                throw PluginError.unavailable("Nothing is live.")
+            }
+            if scope == "slide" {
+                self.assignMedia(path: asset.path, toSlide: self.liveIndex)
+            } else {
+                let item = self.plan.slides[self.liveIndex].itemIndex
+                guard self.catalog.order.indices.contains(item) else {
+                    throw PluginError.unavailable("The live item is not in the service order.")
+                }
+                self.assignMedia(path: asset.path, toItem: item)
+            }
+            self.cleared.remove(.background)
+            self.publishSnapshot()
+            self.broadcast()
+            return self.apiLive()
+        }
+    }
 }

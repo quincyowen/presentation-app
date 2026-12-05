@@ -1,0 +1,29 @@
+{
+  "name": "streamdeck-presentationapp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Elgato Stream Deck plugin for PresentationApp.",
+  "scripts": {
+    "build": "rollup -c",
+    "test": "vitest run",
+    "lint": "eslint src test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "2.1.2",
+    "presentation-control": "file:../presentation-control"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.6",
+    "@rollup/plugin-node-resolve": "^16.0.3",
+    "@rollup/plugin-typescript": "^12.1.4",
+    "@types/node": "^22.19.0",
+    "eslint": "^9.39.1",
+    "rollup": "^4.53.3",
+    "tslib": "^2.9.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^3.2.4"
+  }
+}

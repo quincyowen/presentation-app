@@ -70,6 +70,10 @@ public protocol ShowControl: AnyObject {
     func apiImportPlanningCenter(_ body: [String: Any]) throws -> [String: Any]
     func apiRouteOutput(_ id: UUID, _ body: [String: Any]) throws -> [String: Any]
     func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any]
+    /// `enabled == nil` toggles. True shows the logo. False hides it.
+    func apiSetLogo(enabled: Bool?)
+    func apiMedia() -> [[String: Any]]
+    func apiSetBackground(id: String, scope: String) throws -> [String: Any]
 }
 
 extension ShowControl {
@@ -122,6 +126,11 @@ extension ShowControl {
         throw PluginError.unavailable("not available in this build yet")
     }
     func apiSetOutputLayers(_ id: UUID, _ layers: [String]) throws -> [String: Any] {
+        throw PluginError.unavailable("not available in this build yet")
+    }
+    func apiSetLogo(enabled: Bool?) {}
+    func apiMedia() -> [[String: Any]] { [] }
+    func apiSetBackground(id: String, scope: String) throws -> [String: Any] {
         throw PluginError.unavailable("not available in this build yet")
     }
 }
@@ -412,6 +421,28 @@ public final class ControlRouter {
             if method == "POST" && segments == ["v1", "shutdown"] {
                 control.apiShutdown()
                 return .ok(["shuttingDown": true])
+            }
+            if method == "POST" && segments == ["v1", "logo"] {
+                let enabled: Bool? = json.keys.contains("enabled") ? APIFlag.value(json["enabled"], fallback: true) : nil
+                control.apiSetLogo(enabled: enabled)
+                return .ok(control.apiLive())
+            }
+            if method == "GET" && segments == ["v1", "media"] {
+                return .ok(["media": control.apiMedia()])
+            }
+            if method == "POST" && segments.count == 4 && segments[0] == "v1" && segments[1] == "media" && segments[3] == "background" {
+                let rawScope = APIText.clean(json["scope"] ?? json["target"])
+                let scope: String
+                if rawScope.isEmpty {
+                    scope = "item"
+                } else if rawScope == "slide" || rawScope == "item" {
+                    scope = rawScope
+                } else {
+                    return .error(400, "scope must be slide or item")
+                }
+                let mediaID = (segments[2].removingPercentEncoding ?? segments[2]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !mediaID.isEmpty else { return .error(400, "Bad media id") }
+                return .ok(try control.apiSetBackground(id: mediaID, scope: scope))
             }
             return .error(404, "No route for \(method) \(parts)")
         } catch {

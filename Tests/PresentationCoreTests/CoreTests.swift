@@ -335,6 +335,35 @@ final class ControlRouterTests: XCTestCase {
         _ = router.handle(method: "POST", path: "/v1/build/items", body: Data(#"{"title":"Welcome","type":"banana"}"#.utf8))
         XCTAssertEqual(fake.addedItems, ["song", "announcement"])
     }
+
+    func testLogoAndMediaRoutes() {
+        let fake = FakeControl()
+        let router = ControlRouter()
+        router.control = fake
+        _ = router.handle(method: "POST", path: "/v1/logo", body: Data("{}".utf8))
+        _ = router.handle(method: "POST", path: "/v1/logo", body: Data(#"{"enabled":false}"#.utf8))
+        _ = router.handle(method: "POST", path: "/v1/logo", body: Data(#"{"enabled":"yes"}"#.utf8))
+        XCTAssertEqual(fake.logoSettings.count, 3)
+        XCTAssertNil(fake.logoSettings[0])
+        XCTAssertEqual(fake.logoSettings[1], Optional(false))
+        XCTAssertEqual(fake.logoSettings[2], Optional(true))
+
+        let media = router.handle(method: "GET", path: "/v1/media", body: Data())
+        let listed = (media.json as? [String: Any])?["media"] as? [[String: Any]]
+        XCTAssertEqual(media.status, 200)
+        XCTAssertEqual(listed?.first?["id"] as? String, "still")
+
+        let slide = router.handle(method: "POST", path: "/v1/media/still/background", body: Data(#"{"scope":"slide"}"#.utf8))
+        XCTAssertEqual(slide.status, 200)
+        let item = router.handle(method: "POST", path: "/v1/media/Sky%20One/background", body: Data())
+        XCTAssertEqual(item.status, 200)
+        XCTAssertEqual(fake.backgrounds.map(\.0), ["still", "Sky One"])
+        XCTAssertEqual(fake.backgrounds.map(\.1), ["slide", "item"])
+
+        let bad = router.handle(method: "POST", path: "/v1/media/still/background", body: Data(#"{"target":"both"}"#.utf8))
+        XCTAssertEqual(bad.status, 400)
+        XCTAssertEqual(fake.backgrounds.count, 2)
+    }
 }
 
 final class MultitrackTests: XCTestCase {
@@ -484,4 +513,12 @@ private final class FakeControl: ShowControl {
     func apiFireCue(_ id: String) throws {}
     func apiPlugins() -> [[String: Any]] { [] }
     func apiShutdown() {}
+    var logoSettings: [Bool?] = []
+    var backgrounds: [(String, String)] = []
+    func apiSetLogo(enabled: Bool?) { logoSettings.append(enabled) }
+    func apiMedia() -> [[String: Any]] { [["id": "still", "name": "Still", "kind": "image"]] }
+    func apiSetBackground(id: String, scope: String) throws -> [String: Any] {
+        backgrounds.append((id, scope))
+        return ["ok": true]
+    }
 }
