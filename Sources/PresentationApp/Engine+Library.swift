@@ -22,7 +22,7 @@ extension Engine {
         restoreLiveStateIfNeeded()
     }
 
-    func saveSong(existingID: String?, title: String, author: String, lyrics: String) -> String? {
+    func saveSong(existingID: String?, title: String, author: String, lyrics: String, ccli: String? = nil) -> String? {
         if sundayLock {
             statusLine = "Sunday lock is on. Song edits wait until the lock is off."
             return nil
@@ -35,11 +35,15 @@ extension Engine {
         let trimmedID = existingID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let id = trimmedID.isEmpty ? UUID().uuidString : trimmedID
         var next = catalog
+        let previous = next.songs.first { $0.id == id }
         next.upsert(CatalogSong(
             id: id,
             title: trimmedTitle,
             author: author.trimmingCharacters(in: .whitespacesAndNewlines),
-            lyrics: lyrics
+            lyrics: lyrics,
+            lyricRules: previous?.lyricRules,
+            motion: previous?.motion,
+            ccli: SongArrangement.ccli(ccli ?? "")
         ))
         catalog = next
         persistCatalog(status: "Saved \(trimmedTitle).")

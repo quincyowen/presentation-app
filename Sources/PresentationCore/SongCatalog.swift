@@ -14,14 +14,17 @@ public struct CatalogSong: Codable, Equatable, Identifiable {
     public var lyricRules: String?
     /// Motion background for this song. Nil inherits the service default.
     public var motion: MotionChoice?
+    /// CCLI song number. Stored on the song only. Nothing is reported.
+    public var ccli: String?
 
-    public init(id: String, title: String, author: String, lyrics: String, lyricRules: String? = nil, motion: MotionChoice? = nil) {
+    public init(id: String, title: String, author: String, lyrics: String, lyricRules: String? = nil, motion: MotionChoice? = nil, ccli: String? = nil) {
         self.id = id
         self.title = title
         self.author = author
         self.lyrics = lyrics
         self.lyricRules = lyricRules
         self.motion = motion
+        self.ccli = ccli
     }
 }
 

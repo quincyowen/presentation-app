@@ -11,6 +11,7 @@ struct OperatorView: View {
     @State private var showPairing = false
     @State private var showPlanningCenter = false
     @State private var showEditors = false
+    @State private var showSongEditor = false
     @State private var audienceChoice = ""
     @State private var remoteNDI = ""
     @State private var scriptureDraft = "John 3:16-18"
@@ -87,6 +88,7 @@ struct OperatorView: View {
         .sheet(isPresented: $showPairing) { PairingSheet(engine: engine) }
         .sheet(isPresented: $showPlanningCenter) { PlanningCenterSheet(engine: engine) }
         .sheet(isPresented: $showEditors) { EditorsSheet(engine: engine) }
+        .sheet(isPresented: $showSongEditor) { SongEditorSheet(engine: engine) }
         .onAppear {
             installKeys()
             audience.open()
@@ -115,6 +117,7 @@ struct OperatorView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 280)
+            Button("Song") { showSongEditor = true }
             Button("Editors") { showEditors = true }
             Button("Planning Center") { showPlanningCenter = true }
             Button("Pair phone") { showPairing = true }
