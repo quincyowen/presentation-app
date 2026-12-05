@@ -228,7 +228,7 @@ final class Engine: ObservableObject, ShowControl {
         mutate(slideChanged: false) { $0.clearBackground() }
     }
 
-    private func mutate(slideChanged: Bool, _ body: (inout OperatorSession) -> Void) {
+    func mutate(slideChanged: Bool, _ body: (inout OperatorSession) -> Void) {
         var session = OperatorSession(plan: plan, liveIndex: liveIndex, cleared: cleared, showingLogo: showingLogo)
         body(&session)
         liveIndex = session.liveIndex
