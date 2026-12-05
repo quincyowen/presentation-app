@@ -30,7 +30,10 @@ public protocol ShowControl: AnyObject {
     func apiGoToItem(_ index: Int)
     func apiStepItem(_ step: Int) -> Bool
     func apiGoToSection(_ name: String) -> Bool
-    func apiShowScripture(_ reference: String) throws
+    func apiBibles() -> [[String: Any]]
+    func apiLookupScripture(reference: String, translation: String?, maxLines: Int?, maxCharacters: Int?) throws -> [String: Any]
+    func apiSearchScripture(query: String, translation: String?, limit: Int?) throws -> [String: Any]
+    func apiShowScripture(reference: String, translation: String?, maxLines: Int?, maxCharacters: Int?) throws
     func apiPickLook(_ name: String) throws
     func apiSetSundayLock(_ enabled: Bool)
     func apiChecklist() -> [[String: Any]]
@@ -76,7 +79,16 @@ extension ShowControl {
     func apiGoToItem(_ index: Int) {}
     func apiStepItem(_ step: Int) -> Bool { false }
     func apiGoToSection(_ name: String) -> Bool { false }
-    func apiShowScripture(_ reference: String) throws {}
+    func apiBibles() -> [[String: Any]] { [] }
+    func apiLookupScripture(reference: String, translation: String?, maxLines: Int?, maxCharacters: Int?) throws -> [String: Any] {
+        throw PluginError.unavailable("Scripture lookup is not available")
+    }
+    func apiSearchScripture(query: String, translation: String?, limit: Int?) throws -> [String: Any] {
+        throw PluginError.unavailable("Scripture search is not available")
+    }
+    func apiShowScripture(reference: String, translation: String?, maxLines: Int?, maxCharacters: Int?) throws {
+        throw PluginError.unavailable("Scripture is not available")
+    }
     func apiPickLook(_ name: String) throws {}
     func apiSetSundayLock(_ enabled: Bool) {}
     func apiChecklist() -> [[String: Any]] { [] }
@@ -348,8 +360,37 @@ public final class ControlRouter {
                 guard control.apiGoToSection(name) else { return .error(404, "No section named \(name) in the live item") }
                 return .ok(control.apiLive())
             }
+            if method == "GET" && segments == ["v1", "bibles"] {
+                return .ok(["translations": control.apiBibles()])
+            }
+            if method == "POST" && segments == ["v1", "scripture", "lookup"] {
+                let reference = APIText.clean(json["reference"])
+                guard !reference.isEmpty else { return .error(400, "A reference is required") }
+                return .ok(try control.apiLookupScripture(
+                    reference: reference,
+                    translation: scriptureTranslation(json),
+                    maxLines: optionalInt(json["maxLines"] ?? json["lines"]),
+                    maxCharacters: optionalInt(json["maxCharacters"] ?? json["characters"])
+                ))
+            }
+            if method == "POST" && segments == ["v1", "scripture", "search"] {
+                let query = APIText.clean(json["query"] ?? json["q"])
+                guard !query.isEmpty else { return .error(400, "A search query is required") }
+                return .ok(try control.apiSearchScripture(
+                    query: query,
+                    translation: scriptureTranslation(json),
+                    limit: optionalInt(json["limit"])
+                ))
+            }
             if method == "POST" && segments == ["v1", "scripture"] {
-                try control.apiShowScripture(APIText.clean(json["reference"]))
+                let reference = APIText.clean(json["reference"])
+                guard !reference.isEmpty else { return .error(400, "A reference is required") }
+                try control.apiShowScripture(
+                    reference: reference,
+                    translation: scriptureTranslation(json),
+                    maxLines: optionalInt(json["maxLines"] ?? json["lines"]),
+                    maxCharacters: optionalInt(json["maxCharacters"] ?? json["characters"])
+                )
                 return .ok(control.apiLive())
             }
             if method == "POST" && segments == ["v1", "look"] {
@@ -417,6 +458,16 @@ public final class ControlRouter {
         } catch {
             return .error(400, error.localizedDescription)
         }
+    }
+
+    private func scriptureTranslation(_ json: [String: Any]) -> String? {
+        let text = APIText.clean(json["translation"])
+        return text.isEmpty ? nil : text
+    }
+
+    private func optionalInt(_ value: Any?) -> Int? {
+        guard value != nil else { return nil }
+        return intValue(value)
     }
 
     private func intValue(_ value: Any?) -> Int? {

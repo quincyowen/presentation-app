@@ -1,3 +1,4 @@
+import BibleText
 import Foundation
 
 public struct ScripturePassage: Equatable {
@@ -12,122 +13,18 @@ public struct ScripturePassage: Equatable {
 }
 
 public enum ScriptureReferenceParser {
+    /// A single-chapter range. Lists and cross-chapter references use `BibleReference`.
     public static func parse(_ raw: String) -> ScripturePassage? {
-        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ".", with: " ")
-            .replacingOccurrences(of: ":", with: " ")
-            .replacingOccurrences(of: ",", with: " ")
-        let parts = cleaned.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard parts.count >= 2 else { return nil }
-        var bookTokens: [String] = []
-        var numbers: [String] = []
-        for (index, part) in parts.enumerated() {
-            let folded = part.lowercased()
-            if index == 0, folded == "1" || folded == "2" || folded == "3" || folded == "i" || folded == "ii" || folded == "iii" {
-                bookTokens.append(part)
-                continue
-            }
-            if part.range(of: #"^\d"#, options: .regularExpression) != nil && !bookTokens.isEmpty {
-                numbers.append(part)
-            } else if numbers.isEmpty {
-                bookTokens.append(part)
-            } else {
-                numbers.append(part)
-            }
-        }
-        let book = canonicalBook(bookTokens.joined(separator: " "))
-        guard let book else { return nil }
-        let digits = numbers.joined(separator: " ").replacingOccurrences(of: "-", with: " ")
-            .split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let chapter = Int(digits.first ?? "") else { return nil }
-        let start = digits.count > 1 ? Int(digits[1]) ?? 1 : 1
-        let end = digits.count > 2 ? Int(digits[2]) ?? start : start
-        return ScripturePassage(book: book, chapter: chapter, startVerse: min(start, end), endVerse: max(start, end))
+        guard let request = BibleReference.parse(raw), request.spans.count == 1, let span = request.spans.first else { return nil }
+        guard span.startChapter == span.endChapter else { return nil }
+        let start = span.startVerse ?? 1
+        let end = span.endVerse ?? start
+        return ScripturePassage(book: span.book, chapter: span.startChapter, startVerse: min(start, end), endVerse: max(start, end))
     }
 
     public static func canonicalBook(_ raw: String) -> String? {
-        let key = raw.lowercased()
-            .replacingOccurrences(of: ".", with: "")
-            .replacingOccurrences(of: " ", with: "")
-        return aliases[key]
+        BibleReference.canonicalName(raw)
     }
-
-    private static let aliases: [String: String] = {
-        var map: [String: String] = [:]
-        let books: [(String, [String])] = [
-            ("Genesis", ["genesis", "gen", "ge", "gn"]),
-            ("Exodus", ["exodus", "exod", "exo", "ex"]),
-            ("Leviticus", ["leviticus", "lev", "le", "lv"]),
-            ("Numbers", ["numbers", "num", "nu", "nm"]),
-            ("Deuteronomy", ["deuteronomy", "deut", "de", "dt"]),
-            ("Joshua", ["joshua", "josh", "jos"]),
-            ("Judges", ["judges", "judg", "jdg", "jg"]),
-            ("Ruth", ["ruth", "ru", "rth"]),
-            ("1 Samuel", ["1samuel", "1sam", "1sa", "isamuel", "isam"]),
-            ("2 Samuel", ["2samuel", "2sam", "2sa", "iisamuel"]),
-            ("1 Kings", ["1kings", "1king", "1ki", "1kgs"]),
-            ("2 Kings", ["2kings", "2king", "2ki", "2kgs"]),
-            ("1 Chronicles", ["1chronicles", "1chron", "1ch"]),
-            ("2 Chronicles", ["2chronicles", "2chron", "2ch"]),
-            ("Ezra", ["ezra", "ezr"]),
-            ("Nehemiah", ["nehemiah", "neh", "ne"]),
-            ("Esther", ["esther", "esth", "es"]),
-            ("Job", ["job", "jb"]),
-            ("Psalms", ["psalms", "psalm", "psa", "ps", "psm"]),
-            ("Proverbs", ["proverbs", "prov", "pro", "pr"]),
-            ("Ecclesiastes", ["ecclesiastes", "eccl", "ecc", "ec"]),
-            ("Song of Solomon", ["songofsolomon", "song", "sos", "ss", "songofsongs"]),
-            ("Isaiah", ["isaiah", "isa", "is"]),
-            ("Jeremiah", ["jeremiah", "jer", "je"]),
-            ("Lamentations", ["lamentations", "lam", "la"]),
-            ("Ezekiel", ["ezekiel", "ezek", "eze"]),
-            ("Daniel", ["daniel", "dan", "da"]),
-            ("Hosea", ["hosea", "hos", "ho"]),
-            ("Joel", ["joel", "joe", "jl"]),
-            ("Amos", ["amos", "am"]),
-            ("Obadiah", ["obadiah", "obad", "ob"]),
-            ("Jonah", ["jonah", "jon", "jnh"]),
-            ("Micah", ["micah", "mic", "mi"]),
-            ("Nahum", ["nahum", "nah", "na"]),
-            ("Habakkuk", ["habakkuk", "hab"]),
-            ("Zephaniah", ["zephaniah", "zeph", "zep"]),
-            ("Haggai", ["haggai", "hag"]),
-            ("Zechariah", ["zechariah", "zech", "zec"]),
-            ("Malachi", ["malachi", "mal"]),
-            ("Matthew", ["matthew", "matt", "mat", "mt"]),
-            ("Mark", ["mark", "mar", "mr", "mk"]),
-            ("Luke", ["luke", "luk", "lu", "lk"]),
-            ("John", ["john", "joh", "jn", "jhn"]),
-            ("Acts", ["acts", "act", "ac"]),
-            ("Romans", ["romans", "rom", "ro", "rm"]),
-            ("1 Corinthians", ["1corinthians", "1cor", "1co"]),
-            ("2 Corinthians", ["2corinthians", "2cor", "2co"]),
-            ("Galatians", ["galatians", "gal", "ga"]),
-            ("Ephesians", ["ephesians", "eph", "ep"]),
-            ("Philippians", ["philippians", "phil", "php"]),
-            ("Colossians", ["colossians", "col"]),
-            ("1 Thessalonians", ["1thessalonians", "1thess", "1th"]),
-            ("2 Thessalonians", ["2thessalonians", "2thess", "2th"]),
-            ("1 Timothy", ["1timothy", "1tim", "1ti"]),
-            ("2 Timothy", ["2timothy", "2tim", "2ti"]),
-            ("Titus", ["titus", "tit"]),
-            ("Philemon", ["philemon", "phm", "philem"]),
-            ("Hebrews", ["hebrews", "heb"]),
-            ("James", ["james", "jas", "jam"]),
-            ("1 Peter", ["1peter", "1pet", "1pe"]),
-            ("2 Peter", ["2peter", "2pet", "2pe"]),
-            ("1 John", ["1john", "1jn"]),
-            ("2 John", ["2john", "2jn"]),
-            ("3 John", ["3john", "3jn"]),
-            ("Jude", ["jude", "jud"]),
-            ("Revelation", ["revelation", "rev", "re", "rv"]),
-        ]
-        for (name, keys) in books {
-            map[name.lowercased().replacingOccurrences(of: " ", with: "")] = name
-            for key in keys { map[key] = name }
-        }
-        return map
-    }()
 }
 
 public struct BibleVerse: Codable, Equatable {
@@ -193,7 +90,7 @@ public enum BibleImportError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unreadable: return "That Bible file could not be read as text."
-        case .unknownFormat: return "Import a Zefania XML or OSIS XML file. This app does not ship Bible text."
+        case .unknownFormat: return "Import a Zefania XML or OSIS XML file. KJV, WEB, and ASV are already bundled."
         }
     }
 }

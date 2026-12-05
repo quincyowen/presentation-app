@@ -136,6 +136,11 @@ struct BoothScreen: View {
     var onAudience: (String) -> Void
     var onBackground: (String) -> Void
     var scriptureText: Binding<String> = .constant("")
+    var translations: [String] = ["KJV", "WEB", "ASV"]
+    var translation: String = "KJV"
+    var onTranslation: (String) -> Void = { _ in }
+    var maxCharacters: Int = 0
+    var onMaxCharacters: (Int) -> Void = { _ in }
     var onScripture: (String) -> Void = { _ in }
     var onDropItem: (Int, [URL]) -> Void = { _, _ in }
     var onDropSlide: (Int, [URL]) -> Void = { _, _ in }
@@ -354,6 +359,37 @@ struct BoothScreen: View {
         HStack(spacing: 16) {
             choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
             choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
+            Menu {
+                ForEach(translations, id: \.self) { choice in
+                    Button(choice) { onTranslation(choice) }
+                }
+            } label: {
+                Text(translation)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel("Bible translation")
+            Menu {
+                Button("No character wrap") { onMaxCharacters(0) }
+                Button("60 characters") { onMaxCharacters(60) }
+                Button("90 characters") { onMaxCharacters(90) }
+                Button("120 characters") { onMaxCharacters(120) }
+            } label: {
+                Text(maxCharacters == 0 ? "No wrap" : "\(maxCharacters) ch")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel("Scripture characters per line")
             TextField("John 3:16-18", text: scriptureText)
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 180)

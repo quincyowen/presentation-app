@@ -2,8 +2,9 @@ import Foundation
 
 public enum SamplePlan {
     public static let id = "sample"
-    /// Public-domain lyrics (Amazing Grace, John Newton) and the King James Version, which is public domain in the United States.
-    /// Chords are inline so the parser can strip them. Nothing here is specific to one congregation.
+    /// Public-domain lyrics (Amazing Grace, John Newton). Chords are inline so the parser can strip them.
+    /// Scripture in the sample service is John 1:1-5 from the bundled King James Version.
+    /// Nothing here is specific to one congregation.
     public static let chart = """
     VERSE 1
     [G]Amazing grace how [C]sweet the [G]sound
@@ -24,14 +25,6 @@ public enum SamplePlan {
     Than [Em]when we [D]first be[G]gun
     """
 
-    public static let scripture = """
-    In the beginning was the Word, and the Word was with God, and the Word was God.
-    The same was in the beginning with God.
-    All things were made by him; and without him was not any thing made that was made.
-    In him was life; and the life was the light of men.
-    And the light shineth in darkness; and the darkness comprehended it not.
-    """
-
     public static func make(linesPerSlide: Int = 2) -> ServicePlan {
         let songID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1")!
         let scriptureID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2")!
@@ -44,21 +37,15 @@ public enum SamplePlan {
             linesPerSlide: linesPerSlide,
             sequence: ["Verse 1", "Verse 2", "Verse 1", "Verse 3"]
         )
-        let verseLines = scripture
-            .split(separator: "\n")
-            .map { String($0).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        for group in ChartParser.reflow(verseLines, perSlide: linesPerSlide) {
-            slides.append(PlanSlide(
-                id: UUID(),
-                itemID: scriptureID,
-                itemTitle: "John 1:1-5",
-                itemType: .scripture,
-                sectionLabel: "Scripture",
-                lines: group,
-                reference: "John 1:1-5",
-                itemIndex: 1
-            ))
+        if let scripture = try? ScripturePassages.slides(
+            reference: "John 1:1-5",
+            translation: "KJV",
+            maxLines: linesPerSlide,
+            maxCharacters: 0,
+            itemID: scriptureID,
+            itemIndex: 1
+        ) {
+            slides.append(contentsOf: scripture)
         }
         return ServicePlan(
             id: id,

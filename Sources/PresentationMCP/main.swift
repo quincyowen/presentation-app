@@ -68,7 +68,23 @@ let tools: [[String: Any]] = [
     tool("import_planning_center", "Build a service from an offline Planning Center JSON file or fixture. No sign-in.", ["path": stringSchema("Optional .json path"), "plan": stringSchema("Optional plan title for the built-in offline fixture")]),
     tool("route_output", "Assign an AirPlay receiver to an output", ["output": stringSchema("Output id"), "receiver": stringSchema("Receiver id"), "name": stringSchema("Display name"), "resolution": stringSchema("720p, 1080p, or 4k")]),
     tool("set_output_layers", "Choose which layers an output shows", ["output": stringSchema("Output id"), "layers": ["type": "array", "items": stringSchema("Layer name"), "description": "Visual layers"]]),
-    tool("show_scripture", "Look up a reference in an imported Bible", ["reference": stringSchema("For example jn 3 16-18")]),
+    tool("lookup_scripture", "Look up a passage in a bundled public-domain Bible without adding it to the service", [
+        "reference": stringSchema("For example Jn 3:16-18, Ps 23, or Rom 8:28, 31"),
+        "translation": stringSchema("KJV, WEB, or ASV. Defaults to the show's translation"),
+        "maxLines": intSchema("Maximum lines on a slide"),
+        "maxCharacters": intSchema("Maximum characters on a line. 0 keeps each verse on one line"),
+    ]),
+    tool("search_scripture", "Search one bundled public-domain Bible", [
+        "query": stringSchema("Words to find, such as still waters"),
+        "translation": stringSchema("KJV, WEB, or ASV. Defaults to the show's translation"),
+        "limit": intSchema("Maximum hits, up to 50"),
+    ]),
+    tool("show_scripture", "Add a passage to the service and take it live", [
+        "reference": stringSchema("For example Jn 3:16-18, Ps 23, or Rom 8:28, 31"),
+        "translation": stringSchema("KJV, WEB, or ASV. Defaults to the show's translation"),
+        "maxLines": intSchema("Maximum lines on a slide"),
+        "maxCharacters": intSchema("Maximum characters on a line. 0 keeps each verse on one line"),
+    ]),
     tool("sunday_lock", "Freeze or unfreeze setup changes", ["enabled": ["type": "boolean", "description": "True locks setup"]]),
     tool("checklist", "Pre-service checklist"),
     tool("transport", "Multitrack playhead, section, and queued jump"),
@@ -85,6 +101,14 @@ func tool(_ name: String, _ description: String, _ properties: [String: Any] = [
 }
 func stringSchema(_ description: String) -> [String: Any] { ["type": "string", "description": description] }
 func intSchema(_ description: String) -> [String: Any] { ["type": "integer", "description": description] }
+
+func scriptureBody(_ arguments: [String: JSONValue]) -> [String: Any] {
+    var body: [String: Any] = ["reference": arguments["reference"]?.any as? String ?? ""]
+    if let translation = arguments["translation"]?.any as? String, !translation.isEmpty { body["translation"] = translation }
+    if let lines = arguments["maxLines"]?.any as? Double { body["maxLines"] = Int(lines) }
+    if let characters = arguments["maxCharacters"]?.any as? Double { body["maxCharacters"] = Int(characters) }
+    return body
+}
 
 func port() -> Int {
     if let env = ProcessInfo.processInfo.environment["PRESENTATION_PORT"], let value = Int(env) { return value }
@@ -139,8 +163,15 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
         return callAPI(method: "POST", path: "/v1/items/\(item)/go", body: [:])
     case "pick_look":
         return callAPI(method: "POST", path: "/v1/look", body: ["name": arguments["name"]?.any as? String ?? "Audience"])
+    case "lookup_scripture":
+        return callAPI(method: "POST", path: "/v1/scripture/lookup", body: scriptureBody(arguments))
+    case "search_scripture":
+        var search: [String: Any] = ["query": arguments["query"]?.any as? String ?? ""]
+        if let translation = arguments["translation"]?.any as? String, !translation.isEmpty { search["translation"] = translation }
+        if let limit = arguments["limit"]?.any as? Double { search["limit"] = Int(limit) }
+        return callAPI(method: "POST", path: "/v1/scripture/search", body: search)
     case "show_scripture":
-        return callAPI(method: "POST", path: "/v1/scripture", body: ["reference": arguments["reference"]?.any as? String ?? ""])
+        return callAPI(method: "POST", path: "/v1/scripture", body: scriptureBody(arguments))
     case "sunday_lock":
         let enabled = arguments["enabled"]?.any as? Bool ?? true
         return callAPI(method: "POST", path: "/v1/sunday-lock", body: ["enabled": enabled])

@@ -40,6 +40,8 @@ final class Engine: ObservableObject, ShowControl {
     @Published var checklist: [ServiceCheck] = []
     @Published var networkWarning = ""
     @Published var bibleNames: [String] = []
+    @Published var scriptureTranslation = "KJV"
+    @Published var scriptureMaxCharacters = 0
     @Published var recoveredNote = ""
     @Published var workspaceSlug = "sunday-services"
     @Published var editableSongs: [EditableSong] = []

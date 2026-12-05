@@ -29,11 +29,7 @@ extension Engine {
            let record = try? JSONDecoder().decode(SundayLockRecord.self, from: data) {
             sundayLock = record.enabled
         }
-        if BibleLibrary.loadAll(library: library).isEmpty {
-            try? library.prepare()
-            try? AtomicFile.write(KJVSample.translation(), to: library.biblesDirectory.appendingPathComponent("kjv-sample.json"))
-        }
-        bibleNames = BibleLibrary.loadAll(library: library).map { "\($0.abbreviation) — \($0.name)" }
+        refreshBibleNames()
         if let cached = try? PlanningBundle.loadCached(library: library, linesPerSlide: linesPerSlide), !cached.plan.slides.isEmpty {
             plan = cached.plan
         } else if let url = Bundle.module.url(forResource: "sample-service", withExtension: "json", subdirectory: "Resources")
@@ -70,8 +66,8 @@ extension Engine {
                     appendImported(next, label: "Imported \(pages.count) PDF pages.")
                 } else if ext == "xml" {
                     let bible = try BibleLibrary.importXML(data: Data(contentsOf: url), into: library)
-                    bibleNames = BibleLibrary.loadAll(library: library).map { "\($0.abbreviation) — \($0.name)" }
-                    statusLine = "Imported \(bible.name) (\(bible.verses.count) verses). No Bible text ships with the app."
+                    refreshBibleNames()
+                    statusLine = "Imported \(bible.name) (\(bible.verses.count) verses). KJV, WEB, and ASV stay available."
                 } else if ext == "json" {
                     let loaded = try PlanningBundle.load(data: Data(contentsOf: url), linesPerSlide: linesPerSlide, library: library)
                     catalogOwnsService = false
@@ -101,22 +97,31 @@ extension Engine {
         statusLine = label
     }
 
-    func showScripture(_ raw: String) throws {
-        guard let passage = ScriptureReferenceParser.parse(raw) else {
-            throw PluginError.unavailable("Could not read “\(raw)”. Try something like jn 3 16-18.")
-        }
-        let bibles = BibleLibrary.loadAll(library: library)
-        let bible = bibles.first ?? KJVSample.translation()
-        let slides = BibleLibrary.slides(passage: passage, bible: bible, linesPerSlide: linesPerSlide)
+    func showScripture(_ raw: String, translation: String? = nil, maxLines: Int? = nil, maxCharacters: Int? = nil) throws {
+        let chosen = translation?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (chosen?.isEmpty == false ? chosen : nil) ?? scriptureTranslation
+        let itemID = UUID()
         let itemIndex = (plan.slides.map(\.itemIndex).max() ?? -1) + 1
-        let placed = slides.map { slide -> PlanSlide in
-            var copy = slide
-            copy.itemIndex = itemIndex
-            return copy
+        let slides = try ScripturePassages.slides(
+            reference: raw,
+            translation: name,
+            maxLines: maxLines ?? linesPerSlide,
+            maxCharacters: maxCharacters ?? scriptureMaxCharacters,
+            itemID: itemID,
+            itemIndex: itemIndex
+        )
+        plan.slides.append(contentsOf: slides)
+        go(to: plan.slides.count - slides.count)
+        statusLine = slides.first?.itemTitle ?? raw
+    }
+
+    func refreshBibleNames() {
+        var names = ScripturePassages.names()
+        let bundled = Set(names.compactMap { $0.split(separator: " ").first }.map(String.init))
+        for bible in BibleLibrary.loadAll(library: library) where !bundled.contains(bible.abbreviation.uppercased()) {
+            names.append("\(bible.abbreviation) — \(bible.name)")
         }
-        plan.slides.append(contentsOf: placed)
-        go(to: plan.slides.count - placed.count)
-        statusLine = passage.display
+        bibleNames = names
     }
 
     func goToItem(_ index: Int) {
@@ -164,7 +169,24 @@ extension Engine {
             return true
         }
     }
-    func apiShowScripture(_ reference: String) throws { try onMain { try self.showScripture(reference) } }
+    func apiBibles() -> [[String: Any]] { ScripturePassages.bibles() }
+    func apiLookupScripture(reference: String, translation: String?, maxLines: Int?, maxCharacters: Int?) throws -> [String: Any] {
+        try onMain {
+            try ScripturePassages.lookup(
+                reference: reference,
+                translation: translation ?? scriptureTranslation,
+                maxLines: maxLines ?? linesPerSlide,
+                maxCharacters: maxCharacters ?? scriptureMaxCharacters
+            )
+        }
+    }
+    func apiSearchScripture(query: String, translation: String?, limit: Int?) throws -> [String: Any] {
+        let chosen = translation ?? onMain { scriptureTranslation }
+        return try ScripturePassages.search(query: query, translation: chosen, limit: limit ?? 25)
+    }
+    func apiShowScripture(reference: String, translation: String?, maxLines: Int?, maxCharacters: Int?) throws {
+        try onMain { try self.showScripture(reference, translation: translation, maxLines: maxLines, maxCharacters: maxCharacters) }
+    }
     func apiPickLook(_ name: String) throws { try onMain { try self.applyLook(name) } }
     func apiSetSundayLock(_ enabled: Bool) { onMain { self.setSundayLock(enabled) } }
     func apiChecklist() -> [[String: Any]] {
