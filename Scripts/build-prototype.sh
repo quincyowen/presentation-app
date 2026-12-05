@@ -62,6 +62,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <array>
     <string>_ndi._tcp</string>
   </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>com.quincyowen.presentation.prototype</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>presentation</string></array>
+    </dict>
+  </array>
   <key>NSCameraUsageDescription</key>
   <string>Presentation can use a camera or capture device as a live input when you select one.</string>
 </dict>

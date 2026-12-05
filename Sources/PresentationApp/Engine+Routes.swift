@@ -35,6 +35,26 @@ extension Engine {
         }
     }
 
+    func completePlanningCenterSignIn(callback: URL, expectedState: String, fixtureToken: Data) throws -> PlanningCenterToken {
+        let token = try PlanningCenterSignIn.finish(
+            callback: callback,
+            expectedState: expectedState,
+            fixtureToken: fixtureToken,
+            store: KeychainPlanningCenterStore(),
+            now: Date()
+        )
+        planningCenterAccount = "Signed in"
+        return token
+    }
+
+    func importPlanningCenterPlan(_ title: String) {
+        do {
+            _ = try apiImportPlanningCenter(PlanningCenterSignIn.importBody(planTitle: title))
+        } catch {
+            statusLine = error.localizedDescription
+        }
+    }
+
     func apiImportPlanningCenter(_ body: [String: Any]) throws -> [String: Any] {
         try onMain {
             let loaded = try PlanningCenterImport.load(body: body, linesPerSlide: linesPerSlide, library: library)

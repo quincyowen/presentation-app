@@ -34,6 +34,7 @@ final class Engine: ObservableObject, ShowControl {
     @Published var statusLine = "Starting"
     @Published var hx3Status = "requires NDI Advanced licence"
     @Published var controlPort: UInt16 = 0
+    @Published var planningCenterAccount = ""
     @Published var frameToken = 0
     @Published var restarts: [UUID: Int] = [:]
     @Published var sundayLock = false
