@@ -1,4 +1,5 @@
 import Foundation
+import PresentationCore
 
 struct RPC: Decodable {
     var jsonrpc: String?
@@ -61,6 +62,8 @@ let tools: [[String: Any]] = [
     tool("list_presets", "Named output presets"),
     tool("go_to_item", "Take a plan item live", ["item": intSchema("Zero-based plan item index")]),
     tool("pick_look", "Switch the program output preset", ["name": stringSchema("Audience, Lower third, Full mix, or Lobby")]),
+    tool("set_output_look", "Set the look (preset) of one output", ["output": stringSchema("Output id from list_outputs"), "look": stringSchema("Look name, such as Audience or Lower third (default Audience)")]),
+    tool("set_looks", "Set the look of several outputs at once", ["looks": ["type": "array", "description": "Up to 16 entries", "items": ["type": "object", "properties": ["output": stringSchema("Output id"), "look": stringSchema("Look name")]]]]),
     tool("show_scripture", "Look up a reference in an imported Bible", ["reference": stringSchema("For example jn 3 16-18")]),
     tool("sunday_lock", "Freeze or unfreeze setup changes", ["enabled": ["type": "boolean", "description": "True locks setup"]]),
     tool("checklist", "Pre-service checklist"),
@@ -149,7 +152,30 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
         return callAPI(method: "POST", path: "/v1/transport/vamp", body: ["enabled": arguments["enabled"]?.any as? Bool ?? true])
     case "transport_fade":
         return callAPI(method: "POST", path: "/v1/transport/fade", body: ["seconds": arguments["seconds"]?.any as? Double ?? 4])
+    case "set_output_look": return runCoreTool(SetOutputLookTool.requests(coreArguments(arguments)))
+    case "set_looks": return runCoreTool(SetLooksTool.requests(coreArguments(arguments)))
     default: return "{\"error\":\"unknown tool\"}"
+    }
+}
+
+/// Arguments in the core's JSON type, for the high-level tools in PresentationCore.
+func coreArguments(_ arguments: [String: JSONValue]) -> [String: PresentationCore.JSONValue] {
+    arguments.mapValues { PresentationCore.JSONValue(any: $0.any) }
+}
+
+/// Runs the API calls a high-level tool returned, in order, and stops at the first one that reports an error.
+func runCoreTool(_ result: Result<[APIRequest], MCPToolError>) -> String {
+    switch result {
+    case .failure(let error):
+        let data = try? JSONSerialization.data(withJSONObject: ["error": error.message])
+        return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"error\":\"bad arguments\"}"
+    case .success(let requests):
+        var last = "{}"
+        for request in requests {
+            last = callAPI(method: request.method, path: request.path, body: request.body?.foundationValue as? [String: Any])
+            if last.hasPrefix("{\"error\"") { break }
+        }
+        return last
     }
 }
 
