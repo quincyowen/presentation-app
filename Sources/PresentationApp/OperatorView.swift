@@ -48,6 +48,10 @@ struct OperatorView: View {
                     onAudience: { chooseAudience($0) },
                     onBackground: { engine.selectBackground(id: $0) },
                     scriptureText: $scriptureDraft,
+                    translation: engine.scriptureTranslation,
+                    onTranslation: { engine.scriptureTranslation = $0 },
+                    maxCharacters: engine.scriptureMaxCharacters,
+                    onMaxCharacters: { engine.scriptureMaxCharacters = $0 },
                     onScripture: { reference in
                         do { try engine.showScripture(reference) } catch { engine.statusLine = error.localizedDescription }
                     },

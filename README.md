@@ -15,7 +15,8 @@ This repository is a clean-room implementation. FreeShow and other GPL projects 
 - NDI alpha is optional per output and can be straight or premultiplied. Opaque outputs send UYVY. Keyed outputs send UYVA. The BGRA to YUV conversion runs on the GPU.
 - Each NDI sender and the NDI live-input receiver run in their own process. A watchdog restarts a sender whose heartbeat stalls. Shared memory is the only handoff, so a stuck NDI call cannot freeze the UI.
 - Live input discovers NDI sources and receives the latest frame into a Metal texture. On this Mac the path reported zero-copy (`MTLBuffer` over the shared mapping).
-- A sample service: Amazing Grace (public domain) parsed from Planning-Center-style inline chords, plus John 1:1-5 from the King James Version. Preview and Live, next and previous, and a lower third whose style follows song versus scripture.
+- A sample service: Amazing Grace (public domain) parsed from Planning-Center-style inline chords, plus John 1:1-5 from the bundled King James Version. Preview and Live, next and previous, and a lower third whose style follows song versus scripture.
+- Bundled public-domain Bibles: King James Version, World English Bible, and American Standard Version. Type a reference on the Show screen (or call the scripture routes) and the verses become slides. Sources and licenses are in `docs/bible-sources.md`.
 - A local HTTP and WebSocket control API, and a stdio MCP server that calls it.
 - The app holds power assertions so idle display sleep and App Nap do not stop the outputs.
 
@@ -98,6 +99,10 @@ Bound to `127.0.0.1` only. Default port 8742.
 | POST | `/v1/logo` | `{}` toggles the logo. `{"enabled": false}` hides it. |
 | GET | `/v1/media` | Media bin (`id`, `name`, `kind`) |
 | POST | `/v1/media/{id}/background` | `{"scope":"item"}` or `{"scope":"slide"}` |
+| GET | `/v1/bibles` | Bundled KJV, WEB, and ASV |
+| POST | `/v1/scripture/lookup` | `{"reference":"Jn 3:16-18","translation":"KJV","maxLines":2,"maxCharacters":0}` Look up a passage. Does not change the service. |
+| POST | `/v1/scripture/search` | `{"query":"still waters","translation":"KJV"}` Full-text search in one translation. |
+| POST | `/v1/scripture` | Add that passage to the service and take it live. Same body as lookup. |
 
 `docs/openapi.yaml` describes the same surface. The router in `Sources/PresentationCore/ControlServer.swift` is the full route list. Day-one Companion and Stream Deck modules live in `integrations/` and call this API.
 

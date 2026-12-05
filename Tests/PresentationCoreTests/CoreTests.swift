@@ -23,7 +23,7 @@ final class ChartParserTests: XCTestCase {
         let song = plan.slides.filter { $0.itemType == .song }
         XCTAssertGreaterThanOrEqual(song.count, 8)
         XCTAssertEqual(song.filter { $0.sectionLabel == "VERSE 1" }.count, 4)
-        XCTAssertTrue(plan.slides.contains { $0.itemType == .scripture && $0.reference == "John 1:1-5" })
+        XCTAssertTrue(plan.slides.contains { $0.itemType == .scripture && $0.itemTitle == "John 1:1-5" })
         XCTAssertEqual(plan.organizationName, "Sample Congregation")
     }
 
