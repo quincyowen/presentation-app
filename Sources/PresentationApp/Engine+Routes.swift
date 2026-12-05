@@ -124,15 +124,29 @@ extension Engine {
     }
 
     func apiPairing() -> [String: Any] {
+        onMain { pairingJSON(pairingMaterial(), rotated: false) }
+    }
+
+    func apiPairingToken() -> String {
+        onMain { pairingMaterial().token }
+    }
+
+    func apiRotatePairing() -> [String: Any] {
         onMain {
-            let material = pairingMaterial()
-            return [
-                "code": material.code,
-                "display": PairingCode.display(material.code),
-                "token": material.token,
-                "port": controlPort,
-            ]
+            pairingTokenStore = ""
+            pairingCodeStore = ""
+            return pairingJSON(pairingMaterial(), rotated: true)
         }
+    }
+
+    private func pairingJSON(_ material: (token: String, code: String), rotated: Bool) -> [String: Any] {
+        [
+            "code": material.code,
+            "display": PairingCode.display(material.code),
+            "token": material.token,
+            "port": controlPort,
+            "rotated": rotated,
+        ]
     }
 
     func apiMotion() -> [String: Any] {

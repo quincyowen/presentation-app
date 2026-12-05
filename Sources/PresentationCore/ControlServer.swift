@@ -85,6 +85,8 @@ public protocol ShowControl: AnyObject {
     func apiSetMotion(_ body: [String: Any]) throws -> [String: Any]
     func apiPlan() -> [String: Any]
     func apiPairing() -> [String: Any]
+    func apiPairingToken() -> String
+    func apiRotatePairing() -> [String: Any]
 }
 
 extension ShowControl {
@@ -159,6 +161,8 @@ extension ShowControl {
     }
     func apiPlan() -> [String: Any] { ["service": "", "organization": "", "items": [], "slides": []] }
     func apiPairing() -> [String: Any] { ["code": "", "display": "", "token": ""] }
+    func apiPairingToken() -> String { "" }
+    func apiRotatePairing() -> [String: Any] { apiPairing() }
 }
 
 public struct ControlResponse {
@@ -180,9 +184,12 @@ public final class ControlRouter {
 
     public init() {}
 
-    func handle(method: String, path: String, body: Data) -> ControlResponse {
+    func handle(method: String, path: String, body: Data, clientHost: String = "127.0.0.1", authorization: String? = nil) -> ControlResponse {
         guard let control else {
             return .error(503, "Show control is not attached")
+        }
+        if let message = RemoteGate.denial(host: clientHost, authorization: authorization, token: control.apiPairingToken()) {
+            return ControlResponse(status: 401, json: ["error": message], extraHeaders: ["WWW-Authenticate": "Bearer"])
         }
         let parts = path.split(separator: "?").first.map(String.init) ?? path
         let segments = parts.split(separator: "/").map(String.init)
@@ -208,6 +215,7 @@ public final class ControlRouter {
             }
             if method == "GET" && segments == ["v1", "plan"] { return .ok(control.apiPlan()) }
             if method == "GET" && segments == ["v1", "pairing"] { return .ok(control.apiPairing()) }
+            if method == "POST" && segments == ["v1", "pairing", "rotate"] { return .ok(control.apiRotatePairing()) }
             if method == "GET" && segments == ["v1", "motion"] { return .ok(control.apiMotion()) }
             if method == "POST" && segments == ["v1", "motion"] { return .ok(try control.apiSetMotion(json)) }
             if method == "POST" && segments == ["v1", "build", "lyric-rules"] {
@@ -611,7 +619,7 @@ public final class ControlServer {
             var address = sockaddr_in()
             address.sin_family = sa_family_t(AF_INET)
             address.sin_port = port.bigEndian
-            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            address.sin_addr.s_addr = inet_addr("0.0.0.0")
             let result = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
@@ -672,14 +680,22 @@ public final class ControlServer {
                 close(client)
                 continue
             }
+            let host = peerHost(address)
             Thread { [weak self] in
                 defer { self?.inflight.leave() }
-                self?.handle(client: client)
+                self?.handle(client: client, host: host)
             }.start()
         }
     }
 
-    private func handle(client: Int32) {
+    private func peerHost(_ address: sockaddr_in) -> String {
+        var addr = address.sin_addr
+        var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        guard inet_ntop(AF_INET, &addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { return "" }
+        return String(cString: buffer)
+    }
+
+    private func handle(client: Int32, host: String) {
         defer { close(client) }
         var buffer = Data()
         var tmp = [UInt8](repeating: 0, count: 8192)
@@ -706,7 +722,15 @@ public final class ControlServer {
             guard request.count >= 2 else { return }
             let method = String(request[0])
             let path = String(request[1])
+            let authorization = headerValue("Authorization", headerText)
             if path == "/v1/events", headerValue("Upgrade", headerText)?.lowercased() == "websocket" {
+                if let message = RemoteGate.denial(host: host, authorization: authorization, token: router.control?.apiPairingToken() ?? "") {
+                    let denied = Data("{\"error\":\"\(message)\"}".utf8)
+                    let head = "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: \(denied.count)\r\nWWW-Authenticate: Bearer\r\nConnection: close\r\n\r\n"
+                    _ = head.data(using: .utf8)?.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+                    _ = denied.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+                    return
+                }
                 guard let key = headerValue("Sec-WebSocket-Key", headerText) else { return }
                 let handshake = WebSocketCodec.handshake(key: key)
                 _ = handshake.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
@@ -715,7 +739,7 @@ public final class ControlServer {
                 clients.remove(client)
                 return
             }
-            let response = router.handle(method: method, path: path, body: body)
+            let response = router.handle(method: method, path: path, body: body, clientHost: host, authorization: authorization)
             let payload = (try? JSONSerialization.data(withJSONObject: response.json)) ?? Data("{}".utf8)
             var head = "HTTP/1.1 \(response.status) \(statusText(response.status))\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n"
             for (key, value) in response.extraHeaders {
@@ -759,6 +783,7 @@ public final class ControlServer {
         switch status {
         case 200: return "OK"
         case 400: return "Bad Request"
+        case 401: return "Unauthorized"
         case 404: return "Not Found"
         case 503: return "Unavailable"
         default: return "OK"
