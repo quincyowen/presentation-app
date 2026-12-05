@@ -1,4 +1,8 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
 import Foundation
 
 public protocol ShowControl: AnyObject {
@@ -149,6 +153,8 @@ public struct ControlResponse {
 
 public final class ControlRouter {
     public weak var control: ShowControl?
+    /// Media bin and logo layer. Nil until the app attaches the library on disk.
+    public var mediaLibrary: MediaLibraryService?
     var socketCount: () -> Int = { 0 }
 
     public init() {}
@@ -427,10 +433,28 @@ public final class ControlRouter {
                 control.apiShutdown()
                 return .ok(["shuttingDown": true])
             }
+            if segments.count >= 2, segments[0] == "v1", (segments[1] == "media" || segments[1] == "logo") {
+                guard let mediaLibrary else { return .error(400, "not available in this build yet") }
+                return try mediaLibrary.handle(method: method, segments: segments, query: queryMap(path), body: json)
+            }
             return .error(404, "No route for \(method) \(parts)")
         } catch {
             return .error(400, error.localizedDescription)
         }
+    }
+
+    private func queryMap(_ path: String) -> [String: String] {
+        guard let question = path.firstIndex(of: "?") else { return [:] }
+        let raw = path[path.index(after: question)...]
+        var map: [String: String] = [:]
+        for pair in raw.split(separator: "&") where !pair.isEmpty {
+            let bits = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            guard let key = bits.first, !key.isEmpty else { continue }
+            let encoded = bits.count > 1 ? bits[1] : ""
+            let decoded = encoded.removingPercentEncoding ?? encoded
+            map[key] = decoded.replacingOccurrences(of: "+", with: " ")
+        }
+        return map
     }
 
     private func intValue(_ value: Any?) -> Int? {
@@ -462,7 +486,11 @@ public final class ControlServer {
     }
 
     public func start(preferredPort: UInt16) throws -> UInt16 {
+        #if os(Linux)
+        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #else
         let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #endif
         if fd < 0 { throw POSIXError(.ECONNREFUSED) }
         var yes: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))

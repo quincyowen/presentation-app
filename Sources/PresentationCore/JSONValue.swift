@@ -50,13 +50,23 @@ public enum JSONValue: Equatable {
     static func convert(_ value: Any) -> JSONValue {
         if value is NSNull { return .null }
         if let number = value as? NSNumber {
-            if CFGetTypeID(number) == CFBooleanGetTypeID() { return .bool(number.boolValue) }
+            if isBoolean(number) { return .bool(number.boolValue) }
             return .number(number.doubleValue)
         }
         if let text = value as? String { return .string(text) }
         if let list = value as? [Any] { return .array(list.map(convert)) }
         if let table = value as? [String: Any] { return .object(table.mapValues(convert)) }
         return .null
+    }
+
+    /// JSON booleans arrive as NSNumber. On Apple that is a CFBoolean; on Linux it is a bool-typed number.
+    static func isBoolean(_ number: NSNumber) -> Bool {
+        #if os(Linux)
+        let type = String(cString: number.objCType)
+        return type == "c" || type == "B"
+        #else
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
+        #endif
     }
 }
 

@@ -54,6 +54,8 @@ final class Engine: ObservableObject, ShowControl {
     @Published var transport = TransportSnapshot()
     @Published var catalog = SongCatalog.empty()
     @Published var showingLogo = false
+    @Published var bin = MediaLibrary()
+    let mediaLibrary = MediaLibraryService(root: SongCatalogStore.applicationSupportDirectory)
     /// The song library owns the service order until an operator imports a planning bundle.
     var catalogOwnsService = false
     let multitrack = MultitrackPlayer()
@@ -116,6 +118,9 @@ final class Engine: ObservableObject, ShowControl {
         log = FrameLog(directory: home.appendingPathComponent("logs"))
         server = ControlServer(router: router)
         router.control = self
+        router.mediaLibrary = mediaLibrary
+        wireMediaLibrary()
+        bin = mediaLibrary.snapshot()
         if plan.slides.count > 1 { previewIndex = 1 }
         loadOrCreateOutputs()
         autoLoopback = false
@@ -317,7 +322,8 @@ final class Engine: ObservableObject, ShowControl {
 
     func clearToLogo() {
         media.stop()
-        mutate(slideChanged: true) { $0.showLogo() }
+        let state = mediaLibrary.setLogoVisible(true, notify: false)
+        showLogoState(state)
     }
 
     func blackout() {
@@ -584,6 +590,8 @@ final class Engine: ObservableObject, ShowControl {
                 sender: senders[output.id]?.bridge
             ))
         }
+        let placement = logoPlacement
+        let mediaItem = liveMediaItem()
         compositor.setSnapshot(RenderSnapshot(
             outputs: renderOutputs,
             slideLines: slide?.lines ?? [],
@@ -607,6 +615,17 @@ final class Engine: ObservableObject, ShowControl {
             backgroundMediaPath: liveBackgroundPath(),
             motion: liveBackgroundPath() == nil && !cleared.contains(.background) ? MotionResolver.current(catalog: catalog, itemIndex: plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil) : nil,
             logoImagePath: showingLogo ? catalog.logoPath : nil,
+            logoX: placement.x,
+            logoY: placement.y,
+            logoScale: placement.scale,
+            logoOpacity: placement.opacity,
+            backgroundScale: mediaItem?.settings.scale.rawValue ?? "fill",
+            backgroundLoop: mediaItem?.settings.loop ?? true,
+            backgroundTrimStart: mediaItem?.settings.trimStart ?? 0,
+            backgroundTrimEnd: mediaItem?.settings.trimEnd ?? 0,
+            backgroundPosition: mediaItem?.settings.position ?? 0,
+            backgroundTransport: mediaItem?.settings.transport.rawValue ?? "playing",
+            backgroundStill: mediaItem.map { $0.kind != .video || $0.settings.background == .still } ?? false,
             liveCleared: cleared.contains(.liveInput) || input.kind == .none,
             transitions: transitions,
             styles: styles,

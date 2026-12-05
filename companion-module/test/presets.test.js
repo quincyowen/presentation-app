@@ -15,13 +15,14 @@ test('next preset shape', () => {
 
 test('all presets', () => {
 	const presets = buildPresets()
-	assert.deepEqual(Object.keys(presets), ['next', 'previous', 'clear_all', 'clear_to_logo'])
+	assert.deepEqual(Object.keys(presets), ['next', 'previous', 'clear_all', 'clear_to_logo', 'toggle_logo'])
 	const summary = Object.values(presets).map((p) => [p.category, p.name, p.style.text, p.steps[0].down[0].actionId])
 	assert.deepEqual(summary, [
 		['Slides', 'Next', 'Next', 'next'],
 		['Slides', 'Previous', 'Previous', 'previous'],
 		['Clear', 'Clear all', 'Clear all', 'clear_all'],
 		['Clear', 'Logo', 'Logo', 'clear_to_logo'],
+		['Clear', 'Toggle logo', 'Toggle logo', 'toggle_logo'],
 	])
 	assert.notEqual(buildPresets().next, buildPresets().next)
 })

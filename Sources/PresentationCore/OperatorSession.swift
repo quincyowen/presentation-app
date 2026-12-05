@@ -93,6 +93,20 @@ public struct OperatorSession: Equatable {
         showingLogo = true
     }
 
+    /// Take the logo down and bring the words back.
+    public mutating func hideLogo() {
+        showingLogo = false
+        cleared.remove(.slide)
+        cleared.remove(.lowerThird)
+        cleared.remove(.announcements)
+        cleared.remove(.messages)
+    }
+
+    /// One key shows the logo, and the same key hides it.
+    public mutating func toggleLogo() {
+        if showingLogo { hideLogo() } else { showLogo() }
+    }
+
     public mutating func clearAll() {
         cleared = Set(LayerKind.allCases)
         showingLogo = false

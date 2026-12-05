@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import PresentationCore
 
 struct RPC: Decodable {
@@ -80,6 +83,10 @@ let tools: [[String: Any]] = [
     tool("transport_loop", "Loop the current section", ["enabled": ["type": "boolean", "description": "True loops"]]),
     tool("transport_vamp", "Repeat the section until released", ["enabled": ["type": "boolean", "description": "True holds the vamp"]]),
     tool("transport_fade", "Fade out", ["seconds": intSchema("Fade length in seconds")]),
+    tool("list_media", "List the media bin", ["query": stringSchema("Search text"), "kind": stringSchema("image, video, audio, or all")]),
+    tool("import_media", "Import a file or folder into the media bin", ["path": stringSchema("File or folder path"), "role": stringSchema("media or logo")]),
+    tool("set_background", "Set an image or muted video as a background", ["id": stringSchema("Media id from list_media"), "item": intSchema("Service item index"), "slide": stringSchema("Slide id")]),
+    tool("toggle_logo", "Show or hide the logo"),
 ]
 
 func tool(_ name: String, _ description: String, _ properties: [String: Any] = [:]) -> [String: Any] {
@@ -164,6 +171,10 @@ func toolResult(_ name: String, _ arguments: [String: JSONValue]) -> String {
     case "import_planning_center": return runCoreTool(PlanningCenterImportTool.requests(coreArguments(arguments)))
     case "route_output": return runCoreTool(OutputRouteTool.requests(coreArguments(arguments)))
     case "set_output_layers": return runCoreTool(OutputLayersTool.requests(coreArguments(arguments)))
+    case "list_media": return runCoreTool(ListMediaTool.requests(coreArguments(arguments)))
+    case "import_media": return runCoreTool(ImportMediaTool.requests(coreArguments(arguments)))
+    case "set_background": return runCoreTool(SetBackgroundTool.requests(coreArguments(arguments)))
+    case "toggle_logo": return runCoreTool(ToggleLogoTool.requests(coreArguments(arguments)))
     case "list_motion": return callAPI(method: "GET", path: "/v1/motion", body: nil)
     case "set_motion":
         switch MotionTool.setRequest(coreArguments(arguments)) {

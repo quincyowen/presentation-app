@@ -185,46 +185,18 @@ extension Engine {
             statusLine = "Sunday lock is on. Media imports wait until the lock is off."
             return
         }
-        var next = catalog
-        var assets = next.media ?? []
-        for url in urls {
-            let ext = url.pathExtension.lowercased()
-            guard ["png", "jpg", "jpeg", "heic", "mp4", "mov", "m4v"].contains(ext) else { continue }
-            let id = UUID().uuidString
-            let dest = library.mediaDirectory.appendingPathComponent("\(id).\(ext)")
-            do {
-                try library.prepare()
-                if FileManager.default.fileExists(atPath: dest.path) {
-                    try FileManager.default.removeItem(at: dest)
-                }
-                try FileManager.default.copyItem(at: url, to: dest)
-                assets.append(MediaAsset(id: id, name: url.deletingPathExtension().lastPathComponent, path: dest.path, kind: MediaBin.kind(for: dest.path)))
-            } catch {
-                statusLine = error.localizedDescription
-            }
+        do {
+            _ = try mediaLibrary.importURLs(urls)
+            statusLine = "Media bin has \(mediaLibrary.snapshot().items.count) files. Video and audio stay muted."
+        } catch {
+            statusLine = error.localizedDescription
         }
-        next.media = assets
-        catalog = next
-        try? SongCatalogStore.save(catalog)
-        statusLine = "Media bin has \(assets.count) files. Video stays muted."
     }
 
     func importLogo(url: URL) {
-        let ext = url.pathExtension.lowercased()
-        guard ["png", "jpg", "jpeg", "heic"].contains(ext) else {
-            statusLine = "Choose a PNG or JPEG for the logo."
-            return
-        }
-        let dest = library.mediaDirectory.appendingPathComponent("logo.\(ext)")
         do {
-            try library.prepare()
-            if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
-            try FileManager.default.copyItem(at: url, to: dest)
-            var next = catalog
-            next.logoPath = dest.path
-            catalog = next
-            try SongCatalogStore.save(catalog)
-            statusLine = "Logo saved."
+            _ = try mediaLibrary.importURLs([url], role: "logo")
+            statusLine = "Logo saved. Press L to show it."
         } catch {
             statusLine = error.localizedDescription
         }

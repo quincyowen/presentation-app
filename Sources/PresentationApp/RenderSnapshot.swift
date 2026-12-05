@@ -40,6 +40,17 @@ struct RenderSnapshot {
     var backgroundMediaPath: String?
     var motion: MotionChoice?
     var logoImagePath: String?
+    var logoX: Double = 0.29
+    var logoY: Double = 0.25
+    var logoScale: Double = 0.42
+    var logoOpacity: Double = 1
+    var backgroundScale: String = "fill"
+    var backgroundLoop: Bool = true
+    var backgroundTrimStart: Double = 0
+    var backgroundTrimEnd: Double = 0
+    var backgroundPosition: Double = 0
+    var backgroundTransport: String = "playing"
+    var backgroundStill: Bool = false
     var liveCleared = false
     var transitions: [LayerKind: TransitionHook] = [:]
     var styles = StyleLibrary.standard()

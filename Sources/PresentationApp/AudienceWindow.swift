@@ -14,6 +14,12 @@ struct AudienceModel: Equatable {
     var logoText: String
     var logoImagePath: String? = nil
     var backgroundImagePath: String? = nil
+    var logoX: Double = 0.29
+    var logoY: Double = 0.25
+    var logoScale: Double = 0.42
+    var logoOpacity: Double = 1
+    var logoFade: Double = 0.35
+    var backgroundScale: String = "fill"
     var usesLiveMotion: Bool = false
     var blackout: Bool
     var placeholder: String
@@ -87,17 +93,13 @@ struct AudienceFrame: View {
                 backdrop
                 if model.blackout {
                     Color.black
-            } else if model.logo, let path = model.logoImagePath, let image = NSImage(contentsOfFile: path) {
-                Image(nsImage: image).resizable().scaledToFit().frame(width: geo.size.width * 0.42, height: geo.size.height * 0.42)
-            } else if model.logo {
-                logoMark(size: lyricSize)
-                } else if model.clearWords {
+                } else if model.clearWords && !model.logo {
                     Color.clear
-                } else if model.lines.isEmpty {
+                } else if !model.logo && model.lines.isEmpty {
                     Text(model.placeholder.isEmpty ? "" : model.placeholder)
                         .font(.system(size: lyricSize * 0.55, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
-                } else {
+                } else if !model.logo {
                     VStack(spacing: lyricSize * 0.28) {
                         Text(model.lines.joined(separator: "\n"))
                             .font(.system(size: lyricSize, weight: .semibold))
@@ -114,6 +116,12 @@ struct AudienceFrame: View {
                     }
                     .padding(.horizontal, geo.size.width * 0.08)
                 }
+                if !model.blackout {
+                    logoLayer(in: geo.size, lyricSize: lyricSize)
+                        .opacity(model.logo ? model.logoOpacity : 0)
+                        .animation(.easeInOut(duration: max(0, model.logoFade)), value: model.logo)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -125,10 +133,36 @@ struct AudienceFrame: View {
             } else if model.usesLiveMotion, let surface {
                 MotionPlate(surface: surface)
             } else if let path = model.backgroundImagePath, !MediaKind.isVideo(path), let image = NSImage(contentsOfFile: path) {
-                Image(nsImage: image).resizable().scaledToFill()
+                fittedBackground(image)
             } else {
                 LinearGradient(colors: [model.top.color, model.bottom.color], startPoint: .top, endPoint: .bottom)
             }
+    }
+
+    @ViewBuilder
+    private func fittedBackground(_ image: NSImage) -> some View {
+        switch model.backgroundScale {
+        case "fit":
+            Image(nsImage: image).resizable().scaledToFit()
+        case "stretch":
+            Image(nsImage: image).resizable().frame(maxWidth: .infinity, maxHeight: .infinity)
+        default:
+            Image(nsImage: image).resizable().scaledToFill()
+        }
+    }
+
+    private func logoLayer(in size: CGSize, lyricSize: CGFloat) -> some View {
+        let width = max(1, size.width * model.logoScale)
+        let height = max(1, size.height * model.logoScale)
+        return Group {
+            if let path = model.logoImagePath, let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image).resizable().scaledToFit()
+            } else if model.logo || model.logoImagePath != nil {
+                logoMark(size: lyricSize)
+            }
+        }
+        .frame(width: width, height: height)
+        .position(x: size.width * model.logoX + width / 2, y: size.height * model.logoY + height / 2)
     }
 
     private func logoMark(size: CGFloat) -> some View {

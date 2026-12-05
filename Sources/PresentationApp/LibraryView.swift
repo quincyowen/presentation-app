@@ -62,8 +62,11 @@ struct LibraryView: View {
             Text("Media")
                 .font(.headline)
                 .padding(.top, 8)
-            ForEach(engine.catalog.media ?? []) { asset in
-                Text("\(asset.name) · \(asset.kind == "video" ? "muted video" : "image")")
+            Text("\(engine.bin.items.count) files · video and audio stay muted")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            ForEach(engine.bin.items.prefix(4)) { asset in
+                Text("\(asset.name) · \(asset.kind.title)")
                     .font(.caption)
                     .lineLimit(1)
             }
@@ -71,6 +74,9 @@ struct LibraryView: View {
                 .buttonStyle(.bordered)
             Button("Import logo") { pickLogo() }
                 .buttonStyle(.bordered)
+            Text("Folders, playlists, and logo looks are on the Media tab.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
         .padding(12)
         .frame(width: 280)
@@ -205,7 +211,8 @@ struct LibraryView: View {
     private func pickMedia() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.image, .movie]
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = [.image, .movie, .audio, .folder]
         panel.begin { response in
             guard response == .OK else { return }
             engine.importMedia(urls: panel.urls)
