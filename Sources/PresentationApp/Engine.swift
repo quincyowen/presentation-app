@@ -354,10 +354,19 @@ final class Engine: ObservableObject, ShowControl {
         publishSnapshot()
     }
 
+    func hx3Decision() -> HX3Gate.Decision {
+        HX3Gate.decide(sdkAvailable: pa_ndi_hx3_encode_available() != 0, status: hx3Status)
+    }
+
     func addOutput(name: String, kind: OutputKind, width: Int, height: Int, fps: FrameRate, alpha: Bool, alphaMode: AlphaMode, sourceName: String, groups: String, displayUUID: String?, presetName: String, timingMark: Bool) throws -> OutputDescriptor {
         try refuseIfSundayLocked()
-        if kind == .ndiHX3 && pa_ndi_hx3_encode_available() == 0 {
-            throw PluginError.unavailable(hx3Status)
+        if kind == .ndiHX3 {
+            switch HX3Gate.decide(sdkAvailable: pa_ndi_hx3_encode_available() != 0, status: hx3Status) {
+            case .use:
+                break
+            case .fallback(let message):
+                throw PluginError.unavailable(message)
+            }
         }
         if kind == .decklink || kind == .aja {
             let probe = kind == .decklink ? VendorDriverProbe.deckLink() : VendorDriverProbe.aja()
