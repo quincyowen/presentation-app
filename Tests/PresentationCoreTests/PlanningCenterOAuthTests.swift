@@ -56,4 +56,15 @@ final class PlanningCenterOAuthTests: XCTestCase {
         try store.clear()
         XCTAssertNil(try store.load())
     }
+
+    func testATokenBodyWithoutARefreshTokenIsRefused() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertThrowsError(try PlanningCenterPKCE.parse(Data(#"{"access_token":"only"}"#.utf8), now: now)) { error in
+            XCTAssertEqual(error as? PlanningCenterOAuthError, .badToken)
+        }
+        let form = PlanningCenterPKCE.tokenForm(code: "fixture-code", verifier: "verifier", clientID: "client", redirect: "presentation://oauth")
+        XCTAssertTrue(form.contains("grant_type=authorization_code"))
+        XCTAssertTrue(form.contains("code_verifier=verifier"))
+        XCTAssertFalse(form.contains("https://"))
+    }
 }

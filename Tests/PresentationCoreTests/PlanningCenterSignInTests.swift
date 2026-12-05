@@ -31,4 +31,19 @@ final class PlanningCenterSignInTests: XCTestCase {
         XCTAssertGreaterThan(loaded.plan.slides.count, 0)
         XCTAssertFalse(body.keys.contains("url"))
     }
+
+    func testAForeignCallbackIsRefused() throws {
+        let foreign = try XCTUnwrap(URL(string: "https://example.com/oauth?code=fixture-code&state=state-1"))
+        XCTAssertThrowsError(try PlanningCenterSignIn.code(from: foreign, expectedState: "state-1")) { error in
+            XCTAssertEqual(error as? PlanningCenterSignInError, .badCallback)
+        }
+        let missing = try XCTUnwrap(URL(string: "presentation://oauth?state=state-1"))
+        XCTAssertThrowsError(try PlanningCenterSignIn.code(from: missing, expectedState: "state-1"))
+    }
+
+    func testThePlanListSkipsABlankTitle() {
+        let plans = PlanningCenterSignIn.plans(in: ["plans": [["title": "Sunday", "id": "1"], ["title": ""], ["id": "3"]]])
+        XCTAssertEqual(plans.map(\.title), ["Sunday"])
+        XCTAssertEqual(PlanningCenterSignIn.importBody(planTitle: "Sunday")["plan"] as? String, "Sunday")
+    }
 }

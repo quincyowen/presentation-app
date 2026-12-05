@@ -45,6 +45,12 @@ final class BoothEditorsTests: XCTestCase {
         XCTAssertEqual(layers, [.screenColor, .slide, .mask])
     }
 
+    func testARepeatedLayerIsListedOnce() {
+        let layers = LookEdit.layers(shown: ["Slide", "slide", "SLIDE"])
+        XCTAssertEqual(layers, [.slide])
+        XCTAssertEqual(LookEdit.sentence(output: "Main", layers: layers), "Main shows Slide.")
+    }
+
     func testASecondPropDoesNotTurnTheFirstOff() {
         var props = PropDraft.samples()
         props = PropBoard.toggle(props, id: "lower")
@@ -58,6 +64,14 @@ final class BoothEditorsTests: XCTestCase {
         XCTAssertEqual(PropDraft.samples().map(\.kind), ["text", "image"])
     }
 
+    func testTurningAPropOffKeepsItsWords() {
+        var props = PropDraft.samples()
+        props = PropBoard.toggle(props, id: "lower")
+        props = PropBoard.toggle(props, id: "lower")
+        XCTAssertEqual(props.first { $0.id == "lower" }?.enabled, false)
+        XCTAssertEqual(props.first { $0.id == "lower" }?.text, "Welcome")
+    }
+
     func testCountdownRequestUsesSeconds() {
         let body = TimerDraft(name: "Sermon", mode: "down", seconds: 90).requestBody()
         XCTAssertEqual(body["mode"] as? String, "countdown")
@@ -69,5 +83,13 @@ final class BoothEditorsTests: XCTestCase {
         let body = TimerDraft(name: "End", mode: "until", seconds: 0, until: "18:00").requestBody()
         XCTAssertEqual(body["mode"] as? String, "until")
         XCTAssertEqual(body["until"] as? String, "18:00")
+    }
+
+    func testACountUpLeavesTheClockOutOfTheRequest() {
+        let timer = TimerDraft(name: "Elapsed", mode: "elapsed", seconds: 45)
+        XCTAssertEqual(timer.sentence, "Elapsed counts up.")
+        XCTAssertNil(timer.requestBody()["until"])
+        XCTAssertEqual(timer.requestBody()["seconds"] as? Int, 45)
+        XCTAssertEqual(timer.overrunColor, "green")
     }
 }
