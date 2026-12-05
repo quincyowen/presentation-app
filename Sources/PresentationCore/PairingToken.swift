@@ -13,6 +13,6 @@ public enum PairingToken {
         guard let text = text, text.count == 64 else {
             return false
         }
-        return text.allSatisfy { $0.isLowercase && ("0"..."9" ~= $0 || "a"..."f" ~= $0) }
+        return text.allSatisfy { "0123456789abcdef".contains($0) }
     }
 }

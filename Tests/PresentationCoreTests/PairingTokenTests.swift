@@ -16,5 +16,8 @@ final class PairingTokenTests: XCTestCase {
         XCTAssertFalse(PairingToken.isWellFormed(String(repeating: "a", count: 63) + "A"))
         XCTAssertFalse(PairingToken.isWellFormed(String(repeating: "a", count: 63) + "g"))
         XCTAssertFalse(PairingToken.isWellFormed(nil))
+        XCTAssertTrue(PairingToken.isWellFormed(PairingToken.make(from: [UInt8](0..<32))))
+        XCTAssertTrue(PairingToken.isWellFormed(String(repeating: "0a", count: 32)))
+        XCTAssertFalse(PairingToken.isWellFormed(String(repeating: "0", count: 63) + "G"))
     }
 }
