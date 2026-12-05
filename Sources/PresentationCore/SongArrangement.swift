@@ -48,7 +48,21 @@ public enum SongArrangement {
         var next = sections
         let block = next.remove(at: from)
         next.insert(block, at: to)
-        return next.enumerated().map { SongSectionBlock(id: $0.offset, label: $0.element.label, body: $0.element.body) }
+        return renumber(next)
+    }
+
+    public static func move(_ sections: [SongSectionBlock], fromOffsets: IndexSet, toOffset: Int) -> [SongSectionBlock] {
+        var next = sections
+        let moving = fromOffsets.sorted().compactMap { sections.indices.contains($0) ? sections[$0] : nil }
+        guard !moving.isEmpty else { return sections }
+        next = next.enumerated().filter { !fromOffsets.contains($0.offset) }.map(\.element)
+        let insertion = min(max(0, toOffset - fromOffsets.filter { $0 < toOffset }.count), next.count)
+        next.insert(contentsOf: moving, at: insertion)
+        return renumber(next)
+    }
+
+    private static func renumber(_ sections: [SongSectionBlock]) -> [SongSectionBlock] {
+        sections.enumerated().map { SongSectionBlock(id: $0.offset, label: $0.element.label, body: $0.element.body) }
     }
 
     public static func preview(lyrics: String, rules: LyricRules = LyricRules()) -> [LyricSlide] {

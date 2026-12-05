@@ -24,15 +24,17 @@ struct SongEditorSheet: View {
             TextField("CCLI number", text: $ccli)
                 .accessibilityLabel("CCLI number")
             Text("Arrangement").font(.headline)
-            ForEach(sections) { section in
-                HStack {
-                    Text(section.label).frame(width: 90, alignment: .leading)
-                    Text(section.body).lineLimit(2).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Up") { move(section.id, by: -1) }
-                    Button("Down") { move(section.id, by: 1) }
+            Text("Drag a section, or use Up and Down.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            List {
+                ForEach(sections) { section in
+                    ArrangementRow(section: section, up: { move(section.id, by: -1) }, down: { move(section.id, by: 1) })
                 }
+                .onMove(perform: drag)
             }
+            .frame(minHeight: 180, maxHeight: 240)
+            .scrollContentBackground(.hidden)
             Text("Slide breaks").font(.headline)
             let slides = SongArrangement.preview(lyrics: SongArrangement.lyrics(from: sections))
             if slides.isEmpty {
@@ -68,5 +70,30 @@ struct SongEditorSheet: View {
         let target = index + delta
         guard sections.indices.contains(target) else { return }
         sections = SongArrangement.move(sections, from: index, to: target)
+    }
+
+    private func drag(from source: IndexSet, to destination: Int) {
+        sections = SongArrangement.move(sections, fromOffsets: source, toOffset: destination)
+    }
+}
+
+struct ArrangementRow: View {
+    var section: SongSectionBlock
+    var up: () -> Void
+    var down: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(section.label).frame(width: 90, alignment: .leading)
+            Text(section.body).lineLimit(2).foregroundStyle(.secondary)
+            Spacer()
+            Button("Up", action: up).buttonStyle(.plain).padding(.horizontal, 8).padding(.vertical, 4).background(Color.white.opacity(0.12)).clipShape(Capsule())
+            Button("Down", action: down).buttonStyle(.plain).padding(.horizontal, 8).padding(.vertical, 4).background(Color.white.opacity(0.12)).clipShape(Capsule())
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(section.label). \(section.body)")
     }
 }

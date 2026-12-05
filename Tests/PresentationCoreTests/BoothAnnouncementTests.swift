@@ -11,6 +11,26 @@ final class BoothAnnouncementTests: XCTestCase {
         XCTAssertNil(endpoint?.token)
         XCTAssertEqual(BonjourNames.display("Presentation\\032Booth"), "Presentation Booth")
         XCTAssertNil(BoothAnnouncement.endpoint(name: "Other", host: "", port: 8742, token: nil))
+        var foreign = BoothAnnouncement.service(name: "Other", host: "mac.local", port: 8742)
+        foreign.txt["app"] = "other"
+        XCTAssertNil(BonjourEndpoint.make(from: foreign, token: nil))
+    }
+
+    func testDirectoryAddsAndRemovesABooth() {
+        let service = BoothAnnouncement.service(name: "Presentation", host: "booth.local", port: 8742)
+        let added = BonjourDirectory.merge([], adding: service)
+        XCTAssertEqual(added.map(\.name), ["Presentation"])
+        let removed = BonjourDirectory.remove(added, name: service.name, type: service.type, domain: service.domain)
+        XCTAssertTrue(removed.isEmpty)
+        XCTAssertEqual(BonjourTXT.decode(BonjourTXTWriter.encode(service.txt))["app"], "presentation")
+    }
+
+    func testEndpointKeepsATokenAndRejectsABadPort() {
+        let token = PairingToken.make(from: Array(repeating: 4, count: 32))
+        let endpoint = BoothAnnouncement.endpoint(name: "Presentation", host: "booth.local.", port: 8742, token: token)
+        XCTAssertEqual(endpoint?.host, "booth.local")
+        XCTAssertEqual(endpoint?.token, token)
+        XCTAssertNil(BoothAnnouncement.endpoint(name: "Presentation", host: "booth.local", port: 0, token: nil))
     }
 
     #if os(macOS)

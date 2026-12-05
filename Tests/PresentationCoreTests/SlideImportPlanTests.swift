@@ -28,5 +28,26 @@ final class SlideImportPlanTests: XCTestCase {
         try? FileManager.default.removeItem(at: pdf)
         try? FileManager.default.removeItem(at: folder)
     }
+
+    func testThreePDFPagesBecomeThreeImages() throws {
+        let document = PDFDocument()
+        for _ in 0..<3 { document.insert(PDFPage(), at: document.pageCount) }
+        let pdf = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pages-\(UUID().uuidString).pdf")
+        XCTAssertTrue(document.write(to: pdf))
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pages-\(UUID().uuidString)", isDirectory: true)
+        let images = try PDFPageImages.writePages(of: pdf, into: folder, width: 320)
+        XCTAssertEqual(images.count, 3)
+        XCTAssertEqual(images.map(\.lastPathComponent), ["page-001.png", "page-002.png", "page-003.png"])
+        try? FileManager.default.removeItem(at: pdf)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    func testAFileThatIsNotAPDFIsRefused() throws {
+        let pdf = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("empty-\(UUID().uuidString).pdf")
+        try Data("not a pdf".utf8).write(to: pdf)
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("empty-\(UUID().uuidString)", isDirectory: true)
+        XCTAssertThrowsError(try PDFPageImages.writePages(of: pdf, into: folder))
+        try? FileManager.default.removeItem(at: pdf)
+    }
     #endif
 }

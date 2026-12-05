@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PresentationCore
+import SwiftUI
 
 /// Confidence monitor: current slide, next slide, clock, timer, and a stage-only message.
 final class StageMonitor {
@@ -59,6 +60,49 @@ final class StageMonitor {
 
     func close() {
         window.close()
+    }
+}
+
+struct StageScreen: View {
+    var board: StageBoard
+
+    var body: some View {
+        ZStack {
+            Color.black
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(board.clock)
+                        .font(.system(size: 28, weight: .regular, design: .monospaced))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text(board.timer.isEmpty ? " " : board.timer)
+                        .font(.system(size: 36, weight: .bold, design: .monospaced))
+                        .foregroundStyle(board.overrun ? Color.red : Color.green)
+                }
+                Text(board.current.joined(separator: "\n"))
+                    .font(.system(size: 42, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Next").font(.headline).foregroundStyle(.white.opacity(0.7))
+                        Text(board.upcoming.joined(separator: "\n"))
+                            .font(.title3)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    Spacer()
+                    if !board.message.isEmpty {
+                        Text(board.message)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.yellow)
+                            .frame(maxWidth: 280, alignment: .leading)
+                    }
+                }
+            }
+            .padding(28)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Stage. \(board.clock). \(board.current.joined(separator: " ")). Next \(board.upcoming.joined(separator: " ")). \(board.message)")
     }
 }
 

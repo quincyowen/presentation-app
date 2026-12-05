@@ -17,6 +17,8 @@ struct ShortcutsSheet: View {
             }
         }
         .padding(24)
-        .frame(minWidth: 420)
+        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(red: 0.07, green: 0.08, blue: 0.10))
+        .foregroundStyle(.white)
     }
 }

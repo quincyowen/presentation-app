@@ -26,4 +26,20 @@ final class StageBoardTests: XCTestCase {
         XCTAssertTrue(StagePlacement.ordersOnScreen(keepDisplays: false))
         XCTAssertEqual(StagePlacement.ndiName, "Stage")
     }
+
+    func testAMissingSlideLeavesTheCurrentLineBlank() {
+        let board = StageBoardBuilder.make(slides: [], liveIndex: 0, previewIndex: 1, clock: "10:00 AM", timer: "", overrun: false, message: "")
+        XCTAssertTrue(board.current.isEmpty)
+        XCTAssertTrue(board.upcoming.isEmpty)
+        XCTAssertEqual(board.clock, "10:00 AM")
+    }
+
+    func testTheStageMessageStaysWithTheNextSlide() {
+        let slide = PlanSlide(id: UUID(), itemID: UUID(), itemTitle: "Welcome", itemType: .header, sectionLabel: "Welcome", lines: ["Welcome"], reference: nil)
+        let board = StageBoardBuilder.make(slides: [slide], liveIndex: 0, previewIndex: 3, clock: "11:00", timer: "-0:10", overrun: true, message: "Stand by")
+        XCTAssertEqual(board.current, ["Welcome"])
+        XCTAssertTrue(board.upcoming.isEmpty)
+        XCTAssertTrue(board.overrun)
+        XCTAssertEqual(board.message, "Stand by")
+    }
 }

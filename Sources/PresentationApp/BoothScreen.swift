@@ -190,31 +190,28 @@ struct BoothScreen: View {
             FittingStack {
                 VStack(spacing: 4) {
                     ForEach(items) { item in
-                        Button { onSelectItem(item.id) } label: {
-                            HStack(spacing: 0) {
-                                Rectangle()
-                                    .fill(item.selected ? BoothPalette.amber : Color.clear)
-                                    .frame(width: 4)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
-                                        .font(.subheadline.weight(.semibold))
-                                        .multilineTextAlignment(.leading)
-                                    Text(item.kind)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.vertical, 8)
-                                .padding(.horizontal, 10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 0) {
+                            Rectangle()
+                                .fill(item.selected ? BoothPalette.amber : Color.clear)
+                                .frame(width: 4)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .multilineTextAlignment(.leading)
+                                Text(item.kind)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
-                            .background(item.selected ? Color.white.opacity(0.10) : Color.white.opacity(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .background(item.selected ? Color.white.opacity(0.10) : Color.white.opacity(0.04))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .contentShape(Rectangle())
+                        .onTapGesture { onSelectItem(item.id) }
                         .accessibilityLabel("\(item.title), \(item.kind)")
-                        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-                            loadDrop(providers) { onDropItem(item.id, $0) }
-                        }
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
             }
@@ -223,6 +220,9 @@ struct BoothScreen: View {
         .frame(minWidth: 250, maxWidth: 250, maxHeight: .infinity, alignment: .top)
         .background(BoothPalette.panel)
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            loadDrop(providers) { onDropItem(items.first { $0.selected }?.id ?? 0, $0) }
+        }
     }
 
     private var slideColumn: some View {
@@ -252,6 +252,9 @@ struct BoothScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(BoothPalette.panel)
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            loadDrop(providers) { onDropSlide(thumbs.first { $0.selected }?.id ?? 0, $0) }
+        }
     }
 
     private var slideGrid: some View {
@@ -263,35 +266,32 @@ struct BoothScreen: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(row) { thumb in
-                        Button { onSelectSlide(thumb.id) } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(thumb.section)
-                                    .font(.caption.weight(.bold))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(BoothPalette.color(for: thumb.tone))
-                                Text(thumb.lines)
-                                    .font(.caption)
-                                    .multilineTextAlignment(.leading)
-                                    .lineLimit(4)
-                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
-                                    .padding(.horizontal, 8)
-                                    .padding(.bottom, 8)
-                            }
-                            .background(Color.black.opacity(0.35))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(thumb.selected ? BoothPalette.amber : Color.white.opacity(0.08), lineWidth: thumb.selected ? 2 : 1)
-                            )
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(thumb.section)
+                                .font(.caption.weight(.bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(BoothPalette.color(for: thumb.tone))
+                            Text(thumb.lines)
+                                .font(.caption)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(4)
+                                .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
+                                .padding(.horizontal, 8)
+                                .padding(.bottom, 8)
                         }
-                        .buttonStyle(.plain)
+                        .background(Color.black.opacity(0.35))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(thumb.selected ? BoothPalette.amber : Color.white.opacity(0.08), lineWidth: thumb.selected ? 2 : 1)
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture { onSelectSlide(thumb.id) }
                         .frame(maxWidth: .infinity)
                         .accessibilityLabel("\(thumb.section) slide")
-                        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-                            loadDrop(providers) { onDropSlide(thumb.id, $0) }
-                        }
+                        .accessibilityAddTraits(.isButton)
                     }
                     if row.count < columns {
                         ForEach(0..<(columns - row.count), id: \.self) { _ in
@@ -390,62 +390,43 @@ struct BoothScreen: View {
     }
 
     var outputBar: some View {
-        HStack(spacing: 16) {
-            choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
-            choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
-            if !logoChoices.isEmpty {
-                choiceRow(title: "Logo", choices: logoChoices, selected: logoChoice, action: onLogoChoice)
-            }
-            Menu {
-                ForEach(translations, id: \.self) { choice in
-                    Button(choice) { onTranslation(choice) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
+                choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
+                if !logoChoices.isEmpty {
+                    choiceRow(title: "Logo", choices: logoChoices, selected: logoChoice, action: onLogoChoice)
                 }
-            } label: {
-                Text(translation)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(Capsule())
+                Spacer()
+                Text(organization).font(.caption).foregroundStyle(.secondary)
+                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel("Bible translation")
-            Menu {
-                Button("No character wrap") { onMaxCharacters(0) }
-                Button("60 characters") { onMaxCharacters(60) }
-                Button("90 characters") { onMaxCharacters(90) }
-                Button("120 characters") { onMaxCharacters(120) }
-            } label: {
-                Text(maxCharacters == 0 ? "No wrap" : "\(maxCharacters) ch")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(Capsule())
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel("Scripture characters per line")
+            HStack(spacing: 12) {
+            choiceRow(title: "Bible", choices: translations.map { BoothChoice(id: $0, title: $0) }, selected: translation, action: onTranslation)
+            choiceRow(
+                title: "Wrap",
+                choices: [BoothChoice(id: "0", title: "None"), BoothChoice(id: "60", title: "60"), BoothChoice(id: "90", title: "90"), BoothChoice(id: "120", title: "120")],
+                selected: String(maxCharacters),
+                action: { onMaxCharacters(Int($0) ?? 0) }
+            )
             TextField("John 3:16-18", text: scriptureText)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
                 .frame(maxWidth: 180)
+                .background(Color.white.opacity(0.08))
+                .clipShape(Capsule())
+                .accessibilityLabel("Scripture reference")
             Button("Scripture") { onScripture(scriptureText.wrappedValue) }
                 .buttonStyle(.plain)
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Color.white.opacity(0.08))
+                .foregroundStyle(.white)
                 .clipShape(Capsule())
             Spacer()
-            Text(organization)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(status)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: 280, alignment: .trailing)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

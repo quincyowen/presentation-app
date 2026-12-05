@@ -33,33 +33,8 @@ struct MotionPicker: View {
                     .buttonStyle(.plain)
                     .font(.caption.weight(.semibold))
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(MotionLibrary.looks) { look in
-                        Button { engine.setMotion(look: look.id, speed: speed, scope: "item") } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Group {
-                                    if let image = thumbs[look.id] {
-                                        Image(nsImage: image).resizable().scaledToFill()
-                                    } else {
-                                        LinearGradient(colors: [Color(red: look.primary.r, green: look.primary.g, blue: look.primary.b), Color(red: look.secondary.r, green: look.secondary.g, blue: look.secondary.b)], startPoint: .top, endPoint: .bottom)
-                                    }
-                                }
-                                .frame(width: 148, height: 84)
-                                .clipped()
-                                Text(look.name)
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 6)
-                                    .padding(.bottom, 4)
-                            }
-                            .frame(width: 148)
-                            .background(Color.black.opacity(0.35))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(current.look == look.id ? BoothPalette.amber : Color.white.opacity(0.08), lineWidth: current.look == look.id ? 2 : 1))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+            MotionLookGrid(selected: current.look, thumbs: thumbs) { look in
+                engine.setMotion(look: look, speed: speed, scope: "item")
             }
         }
         .padding(.horizontal, 12)
@@ -127,6 +102,58 @@ private final class MotionThumbCache: @unchecked Sendable {
                 intent: .defaultIntent
               ) else { return nil }
         return NSImage(cgImage: image, size: NSSize(width: width, height: height))
+    }
+}
+
+struct MotionLookGrid: View {
+    var selected: String
+    var thumbs: [String: NSImage] = [:]
+    var choose: (String) -> Void
+
+    var body: some View {
+        let looks = MotionLibrary.looks
+        VStack(alignment: .leading, spacing: 8) {
+            lookRow(Array(looks.prefix(4)))
+            lookRow(Array(looks.dropFirst(4)))
+        }
+    }
+
+    private func lookRow(_ looks: [MotionLookInfo]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(looks) { look in
+                Button { choose(look.id) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Group {
+                            if let image = thumbs[look.id] {
+                                Image(nsImage: image).resizable().scaledToFill()
+                            } else {
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: look.primary.r, green: look.primary.g, blue: look.primary.b),
+                                        Color(red: look.secondary.r, green: look.secondary.g, blue: look.secondary.b),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                        }
+                        .frame(width: 160, height: 90)
+                        .clipped()
+                        Text(look.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.bottom, 4)
+                    }
+                    .frame(width: 160)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected == look.id ? BoothPalette.amber : Color.white.opacity(0.16), lineWidth: selected == look.id ? 2 : 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(look.name) motion background")
+            }
+        }
     }
 }
 

@@ -34,4 +34,40 @@ final class BoothEditorsTests: XCTestCase {
         until.overrun = true
         XCTAssertEqual(until.overrunColor, "red")
     }
+
+    func testLookIgnoresAudioAndUnknownNames() {
+        XCTAssertEqual(LookEdit.layers(shown: ["audio", "nope", ""]), [])
+        XCTAssertEqual(LookEdit.layers(shown: ["Lower third", "Messages"]).map(\.rawValue), ["lowerThird", "messages"])
+    }
+
+    func testLookKeepsStackOrder() {
+        let layers = LookEdit.layers(shown: ["mask", "screenColor", "slide"])
+        XCTAssertEqual(layers, [.screenColor, .slide, .mask])
+    }
+
+    func testASecondPropDoesNotTurnTheFirstOff() {
+        var props = PropDraft.samples()
+        props = PropBoard.toggle(props, id: "lower")
+        props = PropBoard.toggle(props, id: "logo")
+        XCTAssertEqual(props.map(\.enabled), [true, true])
+        XCTAssertEqual(PropBoard.toggle(props, id: "missing").map(\.enabled), [true, true])
+    }
+
+    func testPropSamplesStartOff() {
+        XCTAssertTrue(PropBoard.active(PropDraft.samples()).isEmpty)
+        XCTAssertEqual(PropDraft.samples().map(\.kind), ["text", "image"])
+    }
+
+    func testCountdownRequestUsesSeconds() {
+        let body = TimerDraft(name: "Sermon", mode: "down", seconds: 90).requestBody()
+        XCTAssertEqual(body["mode"] as? String, "countdown")
+        XCTAssertEqual(body["seconds"] as? Int, 90)
+        XCTAssertNil(body["until"])
+    }
+
+    func testUntilTimerCarriesTheClockTime() {
+        let body = TimerDraft(name: "End", mode: "until", seconds: 0, until: "18:00").requestBody()
+        XCTAssertEqual(body["mode"] as? String, "until")
+        XCTAssertEqual(body["until"] as? String, "18:00")
+    }
 }

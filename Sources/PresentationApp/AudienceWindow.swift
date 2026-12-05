@@ -95,11 +95,11 @@ struct AudienceFrame: View {
                     Color.black
                 } else if model.clearWords && !model.logo {
                     Color.clear
-                } else if !model.logo && model.lines.isEmpty {
+                } else if model.lines.isEmpty && !model.logo {
                     Text(model.placeholder.isEmpty ? "" : model.placeholder)
                         .font(.system(size: lyricSize * 0.55, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
-                } else if !model.logo {
+                } else if !model.logo || (!model.lines.isEmpty && model.logoScale < 0.3) {
                     VStack(spacing: lyricSize * 0.28) {
                         Text(model.lines.joined(separator: "\n"))
                             .font(.system(size: lyricSize, weight: .semibold))

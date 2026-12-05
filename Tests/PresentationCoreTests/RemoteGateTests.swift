@@ -25,6 +25,8 @@ final class RemoteGateTests: XCTestCase {
         let token = PairingToken.make(from: Array(repeating: 4, count: 32)) ?? ""
         XCTAssertNil(RemoteGate.denial(host: "10.0.0.8", authorization: "Bearer \(token)", token: token))
         XCTAssertEqual(RemoteGate.bearer("bearer \(token)"), token)
+        XCTAssertNil(RemoteGate.bearer("Token \(token)"))
+        XCTAssertNotNil(RemoteGate.denial(host: "10.1.1.1", authorization: "Bearer", token: token))
     }
 
     func testRouterReturns401AndRotationReplacesTheToken() {
