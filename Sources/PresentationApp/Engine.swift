@@ -628,7 +628,7 @@ final class Engine: ObservableObject, ShowControl {
             screenCleared: cleared.contains(.screenColor),
             backgroundCleared: cleared.contains(.background),
             backgroundMediaPath: liveBackgroundPath(),
-            motion: liveBackgroundPath() == nil && !cleared.contains(.background) ? MotionResolver.current(catalog: catalog, itemIndex: plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil) : nil,
+            motion: motionBackgroundActive ? MotionResolver.current(catalog: catalog, itemIndex: plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil) : nil,
             logoImagePath: showingLogo ? catalog.logoPath : nil,
             logoX: placement.x,
             logoY: placement.y,

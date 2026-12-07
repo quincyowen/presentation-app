@@ -22,7 +22,7 @@ struct OperatorView: View {
         VStack(spacing: 0) {
             header
             if mode == "Show" {
-                MotionPicker(engine: engine)
+                BackgroundLayerView(engine: engine)
             }
             if mode == "Library" {
                 LibraryView(engine: engine)
@@ -78,7 +78,8 @@ struct OperatorView: View {
                     ],
                     logoChoice: engine.bin.logos.active?.placement.preset.rawValue ?? "",
                     onLogoChoice: { engine.useLogoPreset($0) },
-                    liveSurface: engine.motionSurface()
+                    liveSurface: engine.motionSurface(),
+                    layerStatuses: engine.layerStatuses()
                 )
             }
         }
@@ -164,13 +165,14 @@ struct OperatorView: View {
             backgroundPath: engine.liveBackgroundPath(),
             logoPath: engine.catalog.logoPath,
             placement: engine.logoPlacement,
-            backgroundScale: engine.liveMediaItem()?.settings.scale.rawValue ?? "fill"
+            backgroundScale: engine.liveMediaItem()?.settings.scale.rawValue ?? "fill",
+            solidBackground: engine.catalog.solidBackground == true
         )
     }
 
     private var audienceModel: AudienceModel {
         var model = liveModel
-        model.usesLiveMotion = engine.liveBackgroundPath() == nil && !engine.cleared.contains(.background)
+        model.usesLiveMotion = engine.motionBackgroundActive
         return model
     }
 

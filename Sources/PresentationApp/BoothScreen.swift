@@ -74,7 +74,7 @@ enum BoothBuilder {
         return (.black, .black)
     }
 
-    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil, placement: LogoPlacement? = nil, backgroundScale: String = "fill") -> AudienceModel {
+    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil, placement: LogoPlacement? = nil, backgroundScale: String = "fill", solidBackground: Bool = false) -> AudienceModel {
         let colors = background(in: catalog)
         let blackout = LayerKind.stackOrder.allSatisfy { session.cleared.contains($0) }
         let slide = session.liveSlide
@@ -96,7 +96,7 @@ enum BoothBuilder {
             logoOpacity: look.opacity,
             logoFade: session.showingLogo ? look.fadeIn : look.fadeOut,
             backgroundScale: backgroundScale,
-            usesLiveMotion: backgroundPath == nil && !blackout && !session.cleared.contains(.background),
+            usesLiveMotion: backgroundPath == nil && !blackout && !session.cleared.contains(.background) && !solidBackground,
             blackout: blackout,
             placeholder: ""
         )
@@ -158,6 +158,7 @@ struct BoothScreen: View {
     var logoChoice: String = ""
     var onLogoChoice: (String) -> Void = { _ in }
     var liveSurface: IOSurface? = nil
+    var layerStatuses: [OperatorLayerStatus] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -345,10 +346,10 @@ struct BoothScreen: View {
             transportButton("Back", hint: "Left arrow", fill: Color.white.opacity(0.08), foreground: .white, action: onBack)
             transportButton("Next", hint: "Space or right arrow", fill: BoothPalette.amber, foreground: .black, action: onNext)
             Spacer(minLength: 8)
-            clearButton("Clear Words", action: onClearWords)
-            clearButton("Clear Background", action: onClearBackground)
+            layerClearButton("Clear Slide", layerID: "slide", action: onClearWords)
+            layerClearButton("Clear Background", layerID: "background", action: onClearBackground)
             VStack(spacing: 1) {
-                clearButton(logoTitle, action: onLogo)
+                layerClearButton(logoTitle, layerID: "logo", action: onLogo)
                 Text("L")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -376,6 +377,26 @@ struct BoothScreen: View {
         .accessibilityLabel(title)
     }
 
+    /// A clear button with its layer's current state written underneath.
+    private func layerClearButton(_ title: String, layerID: String, action: @escaping () -> Void) -> some View {
+        let status = layerStatuses.first { $0.id == layerID }
+        return VStack(spacing: 3) {
+            clearButton(title, action: action)
+            if let status {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(status.isLive ? Color.green : Color.white.opacity(0.25))
+                        .frame(width: 7, height: 7)
+                    Text("\(status.title): \(status.detail)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .accessibilityLabel("\(status.title) layer \(status.detail)")
+            }
+        }
+    }
+
     private func clearButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -393,7 +414,6 @@ struct BoothScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 16) {
                 choiceRow(title: "Audience", choices: audienceChoices, selected: audienceSelection, action: onAudience)
-                choiceRow(title: "Background", choices: backgrounds, selected: backgroundName, action: onBackground)
                 if !logoChoices.isEmpty {
                     choiceRow(title: "Logo", choices: logoChoices, selected: logoChoice, action: onLogoChoice)
                 }

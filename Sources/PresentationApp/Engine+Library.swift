@@ -87,19 +87,7 @@ extension Engine {
 
     func selectBackground(id: String) {
         guard catalog.backgrounds.contains(where: { $0.id == id }) else { return }
-        var next = catalog
-        next.activeBackgroundID = id
-        catalog = next
-        do {
-            try SongCatalogStore.save(catalog)
-        } catch {
-            statusLine = error.localizedDescription
-        }
-        applyCatalogBackground()
-        publishSnapshot()
-        if let name = catalog.activeBackground?.name {
-            statusLine = "Background is \(name)."
-        }
+        chooseBackgroundTile("color:\(id)")
     }
 
     func applyCatalogBackground() {

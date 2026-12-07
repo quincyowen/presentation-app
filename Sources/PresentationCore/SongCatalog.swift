@@ -95,8 +95,10 @@ public struct SongCatalog: Codable, Equatable {
     public var slideMedia: [String: String]?
     /// Motion background used when a song or item does not set its own.
     public var motionDefault: MotionChoice?
+    /// True when the operator picked a plain color background, so generated motion stays off.
+    public var solidBackground: Bool?
 
-    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil, motionDefault: MotionChoice? = nil) {
+    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil, motionDefault: MotionChoice? = nil, solidBackground: Bool? = nil) {
         self.organizationName = organizationName
         self.serviceTitle = serviceTitle
         self.songs = songs
@@ -108,6 +110,7 @@ public struct SongCatalog: Codable, Equatable {
         self.media = media
         self.slideMedia = slideMedia
         self.motionDefault = motionDefault
+        self.solidBackground = solidBackground
     }
 
     public static func empty() -> SongCatalog {
