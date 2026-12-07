@@ -10,10 +10,14 @@ struct PresentationAppMain: App {
             if let engine = model.engine {
                 OperatorView(engine: engine)
                     .frame(minWidth: 1180, minHeight: 760)
+                    .onAppear { OperatorKeyboard.shared.install(engine: engine) }
             } else {
                 Text(model.error ?? "Presentation could not start")
                     .padding()
             }
+        }
+        .commands {
+            OperatorCommands(keyboard: OperatorKeyboard.shared)
         }
     }
 }

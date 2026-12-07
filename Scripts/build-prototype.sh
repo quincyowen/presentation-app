@@ -21,8 +21,18 @@ APP="$HOME/Applications/PresentationApp Prototype.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/PresentationApp" "$BIN_DIR/ndi-sender" "$BIN_DIR/ndi-receiver" "$BIN_DIR/ndi-receive-test" "$BIN_DIR/presentation-mcp" "$APP/Contents/MacOS/"
-if [ -d "$BIN_DIR/PresentationApp_PresentationApp.bundle" ]; then
-  cp -R "$BIN_DIR/PresentationApp_PresentationApp.bundle" "$APP/Contents/Resources/"
+# SwiftPM resource bundles (PresentationApp_PresentationApp, PresentationApp_BibleText, ...)
+# sit beside the binary. Bundle.module looks for them in Contents/Resources of the .app.
+# Copy every one, before signing, or the app crashes at launch in BibleCorpus.load.
+copied=0
+for bundle in "$BIN_DIR"/*.bundle; do
+  [ -d "$bundle" ] || continue
+  cp -R "$bundle" "$APP/Contents/Resources/"
+  copied=$((copied + 1))
+done
+if [ "$copied" -eq 0 ] || [ ! -d "$APP/Contents/Resources/PresentationApp_BibleText.bundle" ]; then
+  echo "Missing SwiftPM resource bundles in $BIN_DIR (need PresentationApp_BibleText.bundle)" >&2
+  exit 1
 fi
 
 ICON_SRC="$(mktemp -t presentation-icon).png"
@@ -77,5 +87,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+# Nested resource bundles must be valid bundles; ad-hoc sign the whole app last so every
+# resource is sealed.
 codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 echo "Installed $APP"

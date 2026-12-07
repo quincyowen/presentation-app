@@ -94,7 +94,6 @@ struct OperatorView: View {
         .sheet(isPresented: $showAirPlay) { AirPlaySheet(engine: engine) }
         .sheet(isPresented: $showShortcuts) { ShortcutsSheet() }
         .onAppear {
-            installKeys()
             audience.open()
             audience.sync(audienceModel, surface: engine.motionSurface())
             keepOperatorOnPrimaryDisplay()
@@ -225,32 +224,6 @@ struct OperatorView: View {
         }
     }
 
-    private func installKeys() {
-        guard !KeyMonitor.installed else { return }
-        KeyMonitor.installed = true
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.window?.firstResponder is NSTextView { return event }
-            if event.window?.firstResponder is NSTextField { return event }
-            switch event.keyCode {
-            case 124, 49, 121:
-                engine.next()
-                return nil
-            case 123, 116:
-                engine.previous()
-                return nil
-            case 53:
-                engine.clearAll()
-                return nil
-            default:
-                if event.charactersIgnoringModifiers?.lowercased() == "l" {
-                    engine.toggleLogo()
-                    return nil
-                }
-                return event
-            }
-        }
-    }
-
     private var setupSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Setup")
@@ -309,10 +282,6 @@ struct OperatorView: View {
         .frame(width: 560, height: 460)
         .preferredColorScheme(.dark)
     }
-}
-
-private enum KeyMonitor {
-    static var installed = false
 }
 
 private struct AddOutputSheet: View {
