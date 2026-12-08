@@ -50,8 +50,18 @@ enum DisplayCatalog {
     }
 }
 
+/// A window that takes a display over, set up the way Churchfront Screens does it (Apache 2.0, see
+/// THIRD_PARTY_NOTICES.md): borderless, opaque black, above the menu bar and Dock, on every Space, never key.
+final class OutputTakeoverWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 final class OutputWindows {
     private var windows: [UUID: NSWindow] = [:]
+    /// Display id and frame each takeover window was placed for. When a screen changes size (an AirPlay screen
+    /// often switches mode right after it joins) the window is placed again, as Churchfront Screens does.
+    private var placed: [UUID: String] = [:]
     private var plates: [UUID: MotionPlateView] = [:]
 
     func sync(outputs: [OutputDescriptor], displays: [DisplayInfo], surface: (UUID) -> IOSurface?) {
@@ -60,6 +70,7 @@ final class OutputWindows {
             windows[id]?.close()
             windows[id] = nil
             plates[id] = nil
+            placed[id] = nil
         }
         for output in outputs where wanted.contains(output.id) {
             let online = !OutputWindowPolicy.needsScreen(output.kind) || displays.contains { $0.id == output.displayUUID }
@@ -70,8 +81,12 @@ final class OutputWindows {
                 plates[output.id] = nil
                 continue
             }
-            let window = windows[output.id] ?? makeWindow(for: output, displays: displays)
-            windows[output.id] = window
+            let key = placementKey(for: output, displays: displays)
+            if windows[output.id] == nil || placed[output.id] != key {
+                windows[output.id]?.close()
+                windows[output.id] = makeWindow(for: output, displays: displays)
+                placed[output.id] = key
+            }
             plates[output.id]?.surface = surface(output.id)
         }
     }
@@ -80,18 +95,23 @@ final class OutputWindows {
         windows.values.forEach { $0.close() }
         windows.removeAll()
         plates.removeAll()
+        placed.removeAll()
     }
 
     private func makeWindow(for output: OutputDescriptor, displays: [DisplayInfo]) -> NSWindow {
         let keepDisplays = ProcessInfo.processInfo.environment["PRESENTATION_KEEP_DISPLAYS"] == "1"
         if !keepDisplays, OutputWindowPolicy.needsScreen(output.kind), let display = displays.first(where: { $0.id == output.displayUUID }),
            let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID }) {
-            let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
-            window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            let window = OutputTakeoverWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
+            window.backgroundColor = .black
+            window.isOpaque = true
+            window.hasShadow = false
+            window.level = .screenSaver
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.ignoresMouseEvents = true
+            window.title = output.name
             install(output.id, frame: screen.frame, in: window)
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
@@ -106,6 +126,14 @@ final class OutputWindows {
     }
 
     /// The view re-reads the compositor surface 30 times a second, so the screen shows every new frame.
+    private func placementKey(for output: OutputDescriptor, displays: [DisplayInfo]) -> String {
+        guard OutputWindowPolicy.needsScreen(output.kind), let display = displays.first(where: { $0.id == output.displayUUID }),
+              let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID }) else {
+            return "window"
+        }
+        return "display:\(display.id):\(screen.frame)"
+    }
+
     private func install(_ id: UUID, frame: NSRect, in window: NSWindow) {
         let view = MotionPlateView(frame: frame)
         view.layer?.contentsGravity = .resizeAspect

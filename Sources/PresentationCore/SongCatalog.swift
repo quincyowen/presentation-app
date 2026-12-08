@@ -241,8 +241,7 @@ public enum CatalogPlan {
         for (itemIndex, item) in catalog.order.enumerated() {
             let itemID = StableID.uuid("item|\(item.id)")
             if item.kind == "song", let songID = item.songID, let song = catalog.songs.first(where: { $0.id == songID }) {
-                let songRules = song.lyricRules.map { LyricRulesParser.parse($0) } ?? rules
-                let imported = LyricImporter.slides(from: song.lyrics, rules: songRules)
+                let imported = song.slides(defaultRules: rules)
                 if imported.isEmpty {
                     slides.append(slide(
                         item: item, itemID: itemID, itemIndex: itemIndex, type: .song,

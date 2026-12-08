@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var author = ""
     @State private var lyrics = ""
     @State private var confirmDelete = false
+    @State private var reflow = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -59,6 +60,9 @@ struct LibraryView: View {
             }
             Button("New song") { newSong() }
                 .buttonStyle(.bordered)
+            Button("Import songs…") { pickSongs() }
+                .buttonStyle(.bordered)
+                .help("ProPresenter 6/7, ChordPro, OpenLyrics, SongSelect or plain text. Slide breaks are added and punctuation is removed.")
             Text("Media")
                 .font(.headline)
                 .padding(.top, 8)
@@ -92,9 +96,18 @@ struct LibraryView: View {
                 .textFieldStyle(.roundedBorder)
             TextField("Author", text: $author)
                 .textFieldStyle(.roundedBorder)
-            Text("Paste lyrics with section labels such as Verse 1, Chorus, and Bridge. Slides break at two lines.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(reflow
+                     ? "Reflow: [Group] lines name groups. A blank line or --- starts a new slide."
+                     : "Paste lyrics with section labels such as Verse 1, Chorus, and Bridge. Slides break at two lines.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if !reflow {
+                    Button("Reflow") { startReflow() }
+                        .help("Show every slide break in the text so you can move them, like ProPresenter Reflow.")
+                }
+            }
             TextEditor(text: $lyrics)
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
@@ -119,7 +132,7 @@ struct LibraryView: View {
     }
 
     private var slideSummary: some View {
-        let slides = LyricImporter.slides(from: lyrics)
+        let slides = reflow ? Reflow.slides(lyrics) : LyricImporter.slides(from: lyrics)
         return VStack(alignment: .leading, spacing: 4) {
             Text("\(slides.count) slide\(slides.count == 1 ? "" : "s")")
                 .font(.caption.weight(.semibold))
@@ -186,6 +199,27 @@ struct LibraryView: View {
         title = song.title
         author = song.author
         lyrics = song.lyrics
+        reflow = song.usesReflow
+    }
+
+    private func startReflow() {
+        let current = CatalogSong(id: selectedID ?? "", title: title, author: author, lyrics: lyrics)
+        lyrics = Reflow.text(from: current.slides())
+        reflow = true
+    }
+
+    private func pickSongs() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = SongFileImport.extensions.compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Choose song files to import."
+        panel.begin { response in
+            guard response == .OK else { return }
+            if let id = engine.importSongFiles(urls: panel.urls), let song = engine.catalog.songs.first(where: { $0.id == id }) {
+                select(song)
+            }
+        }
     }
 
     private func newSong() {
@@ -193,11 +227,12 @@ struct LibraryView: View {
         title = ""
         author = ""
         lyrics = "Verse 1\n\nChorus\n\nBridge\n"
+        reflow = false
         query = ""
     }
 
     private func save() {
-        let id = engine.saveSong(existingID: selectedID, title: title, author: author, lyrics: lyrics)
+        let id = engine.saveSong(existingID: selectedID, title: title, author: author, lyrics: lyrics, reflow: reflow)
         if let id { selectedID = id }
     }
 

@@ -22,7 +22,7 @@ extension Engine {
         restoreLiveStateIfNeeded()
     }
 
-    func saveSong(existingID: String?, title: String, author: String, lyrics: String, ccli: String? = nil) -> String? {
+    func saveSong(existingID: String?, title: String, author: String, lyrics: String, ccli: String? = nil, reflow: Bool? = nil) -> String? {
         if sundayLock {
             statusLine = "Sunday lock is on. Song edits wait until the lock is off."
             return nil
@@ -41,13 +41,48 @@ extension Engine {
             title: trimmedTitle,
             author: author.trimmingCharacters(in: .whitespacesAndNewlines),
             lyrics: lyrics,
-            lyricRules: previous?.lyricRules,
+            lyricRules: reflow == true ? Reflow.rulesText : (reflow == false && previous?.usesReflow == true ? nil : previous?.lyricRules),
             motion: previous?.motion,
             ccli: SongArrangement.ccli(ccli ?? "")
         ))
         catalog = next
         persistCatalog(status: "Saved \(trimmedTitle).")
         return id
+    }
+
+    /// Imports song files. Each becomes a Reflow song with its slide breaks and no punctuation. Returns the last id.
+    @discardableResult
+    func importSongFiles(urls: [URL]) -> String? {
+        if sundayLock {
+            statusLine = "Sunday lock is on. Song imports wait until the lock is off."
+            return nil
+        }
+        var next = catalog
+        var lastID: String?
+        var done: [String] = []
+        var failed: [String] = []
+        for url in urls {
+            do {
+                let song = try SongFileImport.importFile(url)
+                let id = UUID().uuidString
+                next.upsert(CatalogSong(
+                    id: id,
+                    title: song.title.isEmpty ? url.deletingPathExtension().lastPathComponent : song.title,
+                    author: song.author,
+                    lyrics: song.lyrics,
+                    lyricRules: Reflow.rulesText,
+                    ccli: song.ccli.isEmpty ? nil : song.ccli
+                ))
+                lastID = id
+                done.append("\(song.title) (\(song.slideCount) slides)")
+            } catch {
+                failed.append(url.lastPathComponent)
+            }
+        }
+        catalog = next
+        let status = (done.isEmpty ? "" : "Imported \(done.joined(separator: ", ")).") + (failed.isEmpty ? "" : " Could not read \(failed.joined(separator: ", ")).")
+        persistCatalog(status: status.trimmingCharacters(in: .whitespaces))
+        return lastID
     }
 
     func deleteSong(id: String) {
