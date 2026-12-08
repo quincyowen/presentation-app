@@ -212,17 +212,25 @@ final class Engine: ObservableObject, ShowControl {
 
     func next() {
         guard !plan.slides.isEmpty else { return }
-        mutate(slideChanged: true) { $0.advance() }
+        takeSlide { $0.advance() }
     }
 
     func previous() {
         guard !plan.slides.isEmpty else { return }
-        mutate(slideChanged: true) { $0.back() }
+        takeSlide { $0.back() }
     }
 
     func go(to index: Int) {
         guard plan.slides.indices.contains(index) else { return }
-        mutate(slideChanged: true) { $0.go(to: index) }
+        takeSlide { $0.go(to: index) }
+    }
+
+    /// Moves live to another slide, then fires that slide's macros once.
+    private func takeSlide(_ body: (inout OperatorSession) -> Void) {
+        let before = liveIndex
+        let wasCleared = cleared.contains(.slide)
+        mutate(slideChanged: true, body)
+        if liveIndex != before || wasCleared { fireLiveSlideMacros() }
     }
 
     func clearWords() {

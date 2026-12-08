@@ -117,6 +117,12 @@ public struct SongCatalog: Codable, Equatable {
     /// The background the operator picked in the Media Bin. It applies to the whole service,
     /// above any per-song or per-item motion look, until another one is picked.
     public var liveBackground: LiveBackgroundChoice?
+    /// Macros the operator made. Built-in ones come from CueLibrary.
+    public var macros: [Macro]?
+    /// Slide id to the macros that slide fires. Set once a slide is edited; it overrides its template.
+    public var slideMacros: [String: [String]]?
+    /// Item type (template) to the macros its slides fire by default, e.g. "scripture".
+    public var templateMacros: [String: [String]]?
 
     public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil, motionDefault: MotionChoice? = nil, liveBackground: LiveBackgroundChoice? = nil) {
         self.organizationName = organizationName

@@ -1,3 +1,4 @@
+import AppKit
 import IOSurface
 import PresentationCore
 import SwiftUI
@@ -15,6 +16,8 @@ struct BoothThumb: Identifiable, Equatable {
     var lines: String
     var selected: Bool
     var tone: SectionTone
+    /// Names of the macros this slide fires when it goes live.
+    var macros: [String] = []
 }
 
 struct BoothChoice: Identifiable, Equatable {
@@ -160,6 +163,12 @@ struct BoothScreen: View {
     var onLogoChoice: (String) -> Void = { _ in }
     var liveSurface: IOSurface? = nil
     var layerStatuses: [OperatorLayerStatus] = []
+    var macroChoices: [BoothChoice] = []
+    var macrosOnSlides: ([Int]) -> [BoothChoice] = { _ in [] }
+    var onAddMacro: (String, [Int]) -> Void = { _, _ in }
+    var onRemoveMacro: (String, [Int]) -> Void = { _, _ in }
+    var onResetMacros: ([Int]) -> Void = { _ in }
+    @State private var picked = SlideSelection()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -281,18 +290,32 @@ struct BoothScreen: View {
                                 .lineLimit(4)
                                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
                                 .padding(.horizontal, 8)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, thumb.macros.isEmpty ? 8 : 0)
+                            if !thumb.macros.isEmpty {
+                                Label(thumb.macros.joined(separator: ", "), systemImage: "bolt.fill")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(BoothPalette.amber)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 8)
+                                    .padding(.bottom, 6)
+                            }
                         }
-                        .background(Color.black.opacity(0.35))
+                        .background(picked.selected.contains(thumb.id) && picked.selected.count > 1 ? Color.accentColor.opacity(0.28) : Color.black.opacity(0.35))
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .overlay(
                             RoundedRectangle(cornerRadius: 10)
-                                .stroke(thumb.selected ? BoothPalette.amber : Color.white.opacity(0.08), lineWidth: thumb.selected ? 2 : 1)
+                                .stroke(strokeColor(thumb), lineWidth: thumb.selected || picked.selected.contains(thumb.id) ? 2 : 1)
                         )
                         .contentShape(Rectangle())
-                        .onTapGesture { onSelectSlide(thumb.id) }
+                        .onTapGesture {
+                            let flags = NSEvent.modifierFlags
+                            if picked.click(thumb.id, command: flags.contains(.command), shift: flags.contains(.shift), visible: thumbs.map(\.id)) {
+                                onSelectSlide(thumb.id)
+                            }
+                        }
+                        .contextMenu { macroMenu(for: thumb.id) }
                         .frame(maxWidth: .infinity)
-                        .accessibilityLabel("\(thumb.section) slide")
+                        .accessibilityLabel("\(thumb.section) slide\(thumb.macros.isEmpty ? "" : ", macros " + thumb.macros.joined(separator: ", "))")
                         .accessibilityAddTraits(.isButton)
                     }
                     if row.count < columns {
@@ -303,6 +326,33 @@ struct BoothScreen: View {
                 }
             }
         }
+    }
+
+    private func strokeColor(_ thumb: BoothThumb) -> Color {
+        if thumb.selected { return BoothPalette.amber }
+        if picked.selected.contains(thumb.id) && picked.selected.count > 1 { return Color.accentColor }
+        return Color.white.opacity(0.08)
+    }
+
+    /// Right-click on a slide: add or remove a macro on every selected slide (Command/Shift-click to select several).
+    @ViewBuilder
+    private func macroMenu(for index: Int) -> some View {
+        let targets = picked.selected.contains(index) ? picked.selected.sorted() : [index]
+        let label = targets.count == 1 ? "this slide" : "\(targets.count) selected slides"
+        Text("Macros on \(label)")
+        Menu("Add Macro") {
+            ForEach(macroChoices) { choice in
+                Button(choice.title) { onAddMacro(choice.id, targets) }
+            }
+        }
+        let present = macrosOnSlides(targets)
+        Menu("Remove Macro") {
+            ForEach(present) { choice in
+                Button(choice.title) { onRemoveMacro(choice.id, targets) }
+            }
+        }
+        .disabled(present.isEmpty)
+        Button("Use template macros") { onResetMacros(targets) }
     }
 
     private var legend: some View {

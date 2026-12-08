@@ -14,6 +14,7 @@ struct OperatorView: View {
     @State private var showSongEditor = false
     @State private var showAirPlay = false
     @State private var showShortcuts = false
+    @State private var showMacros = false
     @State private var audienceChoice = ""
     @State private var remoteNDI = ""
     @State private var scriptureDraft = "John 3:16-18"
@@ -35,7 +36,11 @@ struct OperatorView: View {
                     status: engine.statusLine,
                     items: BoothBuilder.items(catalog: engine.catalog, currentItem: currentItem),
                     itemTitle: currentSlide?.itemTitle ?? "",
-                    thumbs: BoothBuilder.thumbs(plan: engine.plan, item: currentItem, liveIndex: engine.liveIndex),
+                    thumbs: BoothBuilder.thumbs(plan: engine.plan, item: currentItem, liveIndex: engine.liveIndex).map { thumb in
+                        var thumb = thumb
+                        thumb.macros = MacroLibrary.names(SlideMacros.effective(engine.plan.slides[thumb.id], in: engine.catalog), in: engine.catalog)
+                        return thumb
+                    },
                     live: pictureModel(session: session),
                     upcoming: nextModel,
                     slidePosition: slidePosition,
@@ -79,7 +84,12 @@ struct OperatorView: View {
                     logoChoice: engine.bin.logos.active?.placement.preset.rawValue ?? "",
                     onLogoChoice: { engine.useLogoPreset($0) },
                     liveSurface: engine.motionSurface(),
-                    layerStatuses: engine.layerStatuses()
+                    layerStatuses: engine.layerStatuses(),
+                    macroChoices: engine.allMacros.map { BoothChoice(id: $0.id, title: $0.name) },
+                    macrosOnSlides: { ids in engine.macroIDs(onSlides: ids).compactMap { id in engine.allMacros.first { $0.id == id }.map { BoothChoice(id: $0.id, title: $0.name) } } },
+                    onAddMacro: { engine.addMacro($0, toSlides: $1) },
+                    onRemoveMacro: { engine.removeMacro($0, fromSlides: $1) },
+                    onResetMacros: { engine.resetMacros(slides: $0) }
                 )
             }
         }
@@ -94,6 +104,7 @@ struct OperatorView: View {
         .sheet(isPresented: $showSongEditor) { SongEditorSheet(engine: engine).dismissibleSheet() }
         .sheet(isPresented: $showAirPlay) { AirPlaySheet(engine: engine).dismissibleSheet() }
         .sheet(isPresented: $showShortcuts) { ShortcutsSheet().dismissibleSheet() }
+        .sheet(isPresented: $showMacros) { MacrosSheet(engine: engine).dismissibleSheet() }
         .onAppear {
             audience.open()
             audience.sync(audienceModel, surface: engine.motionSurface())
@@ -121,6 +132,7 @@ struct OperatorView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 280)
+            Button("Macros") { showMacros = true }
             Button("Shortcuts") { showShortcuts = true }
                 .accessibilityLabel("Keyboard shortcuts")
             Button("AirPlay") { showAirPlay = true }
