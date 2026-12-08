@@ -91,6 +91,14 @@ final class SongImportTests: XCTestCase {
         XCTAssertEqual(song.lyrics, "[Chorus]\nChorus words\n\n[Verse 1]\nFirst line here\n\n[Chorus]\nChorus words")
     }
 
+    func testUnnamedGroupsGetSectionNamesFromRepeatsOrLabels() {
+        let inferred = SongSections.infer([(nil, ["a"]), (nil, ["b"]), (nil, ["C"]), (nil, ["d"]), (nil, ["C"])])
+        XCTAssertEqual(inferred.map(\.name), ["Verse 1", "Chorus", "Verse 2", "Chorus"])
+        XCTAssertEqual(inferred.first?.slides, [["a"], ["b"]])
+        let labelled = SongSections.infer([("Verse 1", ["a"]), (nil, ["b"]), ("Bridge", ["c"])])
+        XCTAssertEqual(labelled.map(\.name), ["Verse 1", "Bridge"])
+    }
+
     func testReflowKeepsWrittenBreaksAndLabelsAndRoundTrips() {
         let text = "[Verse 1]\nOne\nTwo\nThree\n\nFour\n---\nFive\n\n[Chorus]\nSix"
         let slides = Reflow.slides(text)
@@ -121,15 +129,18 @@ final class SongImportTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["PA_PRO_LIBRARY"] else { throw XCTSkip("PA_PRO_LIBRARY not set") }
         let urls = (FileManager.default.enumerator(atPath: folder)?.allObjects as? [String] ?? []).filter { $0.hasSuffix(".pro") }.prefix(300)
         var ok = 0
+        var named = 0
         var failed: [String] = []
         for path in urls {
             let url = URL(fileURLWithPath: folder).appendingPathComponent(path)
             if let song = try? SongFileImport.importFile(url), song.slideCount > 0 {
                 ok += 1
+                if song.lyrics.contains("[Verse 1]") || song.lyrics.contains("[Chorus") { named += 1 }
+                if song.lyrics.contains("[Group ") { failed.append("generic group name: " + path) }
                 if path.hasSuffix("Yeshua.pro") { print("SAMPLE \(song.title): \(song.lyrics.prefix(240).replacingOccurrences(of: "\n", with: " | "))") }
             } else { failed.append(path) }
         }
-        print("PRO7 import: \(ok) of \(urls.count) read; failed: \(failed.prefix(10))")
+        print("PRO7 import: \(ok) of \(urls.count) read, \(named) with Verse 1/Chorus groups; failed: \(failed.prefix(10))")
         XCTAssertGreaterThan(Double(ok), Double(urls.count) * 0.8)
     }
 }

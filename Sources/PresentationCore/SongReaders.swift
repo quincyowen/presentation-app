@@ -46,6 +46,35 @@ enum SongSections {
         return nil
     }
 
+    /// Names for slides whose file gave no group name. A slide's own section
+    /// label ("Verse 2") starts a group; without labels, slides that repeat
+    /// are the Chorus and each run of other slides is the next Verse.
+    static func infer(_ slides: [(label: String?, lines: [String])]) -> [SongDocument.Group] {
+        let counts = Dictionary(slides.map { ($0.lines, 1) }, uniquingKeysWith: +)
+        let labelled = slides.contains { $0.label != nil }
+        var groups: [SongDocument.Group] = []
+        var verse = 0
+        for slide in slides {
+            let name: String
+            if labelled {
+                name = slide.label ?? groups.last?.name ?? "Verse 1"
+            } else if counts[slide.lines, default: 0] > 1 {
+                name = "Chorus"
+            } else if let last = groups.last, last.name.hasPrefix("Verse") {
+                name = last.name
+            } else {
+                verse += 1
+                name = "Verse \(verse)"
+            }
+            if let last = groups.last, last.name == name {
+                groups[groups.count - 1].slides.append(slide.lines)
+            } else {
+                groups.append(.init(name: name, slides: [slide.lines]))
+            }
+        }
+        return groups
+    }
+
     /// Lines to groups: a section word starts a group, a blank line starts a new slide in it.
     static func groups(from lines: [String]) -> [SongDocument.Group] {
         var groups: [SongDocument.Group] = []
@@ -343,10 +372,12 @@ enum ProPresenter7Reader {
             if let n = ccli.int(6), n > 0 { doc.ccli = String(n) }
         }
         var cueSlides: [String: [String]] = [:]
+        var cueLabels: [String: String] = [:]
         for (i, cue) in m.messages(13).enumerated() {
             let id = cue.message(1)?.string(1) ?? "cue-\(i)"
             var text: [String] = []
             for action in cue.messages(10) {
+                if cueLabels[id] == nil, let label = action.message(3)?.string(2), let section = SongSections.name(label) { cueLabels[id] = section }
                 guard let base = action.message(23)?.message(2)?.message(1) else { continue }
                 for element in base.messages(1) {
                     guard let rtf = element.message(1)?.message(13)?.data(5) else { continue }
@@ -354,16 +385,22 @@ enum ProPresenter7Reader {
                     if !words.isEmpty && words != "Double-click to edit" { text.append(contentsOf: words.components(separatedBy: "\n")) }
                 }
             }
+            if cueLabels[id] == nil, let name = cue.string(2), let section = SongSections.name(name) { cueLabels[id] = section }
             cueSlides[id] = text.filter { !$0.isEmpty }
         }
-        var groupsByID: [String: SongDocument.Group] = [:]
+        // Group name is CueGroup.group(1).name(2). Unnamed groups (common in
+        // real libraries) are split by slide labels or inferred from repeats.
+        var groupsByID: [String: [SongDocument.Group]] = [:]
         var groupOrder: [String] = []
         for (gi, g) in m.messages(12).enumerated() {
             let info = g.message(1)
             let id = info?.message(1)?.string(1) ?? "group-\(gi)"
-            let name = (info?.string(2)).flatMap { $0.isEmpty ? nil : $0 } ?? "Group \(gi + 1)"
-            let slides = g.messages(2).compactMap { $0.string(1) }.compactMap { cueSlides[$0] }.filter { !$0.isEmpty }
-            groupsByID[id] = SongDocument.Group(name: name, slides: slides)
+            let cues = g.messages(2).compactMap { $0.string(1) }.filter { !(cueSlides[$0] ?? []).isEmpty }
+            if let name = (info?.string(2))?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
+                groupsByID[id] = [SongDocument.Group(name: name, slides: cues.compactMap { cueSlides[$0] })]
+            } else {
+                groupsByID[id] = SongSections.infer(cues.map { (cueLabels[$0], cueSlides[$0]!) })
+            }
             groupOrder.append(id)
         }
         // Sing the chosen arrangement, else the first one with groups, else the groups as written.
@@ -371,7 +408,7 @@ enum ProPresenter7Reader {
         let selected = m.message(10)?.string(1)
         let chosen = arrangements.first { $0.id == selected && !$0.groups.isEmpty } ?? arrangements.first { !$0.groups.isEmpty }
         let order = chosen?.groups ?? groupOrder
-        doc.groups = order.compactMap { groupsByID[$0] }.filter { !$0.slides.isEmpty }
+        doc.groups = order.flatMap { groupsByID[$0] ?? [] }.filter { !$0.slides.isEmpty }
         if doc.groups.isEmpty, !cueSlides.isEmpty {
             doc.groups = [.init(name: "Slides", slides: m.messages(13).enumerated().compactMap { i, c in cueSlides[c.message(1)?.string(1) ?? "cue-\(i)"] }.filter { !$0.isEmpty })]
         }
