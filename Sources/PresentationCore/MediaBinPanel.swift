@@ -1,14 +1,14 @@
 import Foundation
 
-/// What kind of background a choice in the Background / Media panel is.
+/// What kind of background a choice in the Media Bin is.
 public enum BackgroundChoiceKind: String, Equatable, Sendable {
     case color
     case image
     case video
 }
 
-/// One tile in the Background / Media panel.
-public struct BackgroundChoiceTile: Equatable, Identifiable {
+/// One tile in the Media Bin.
+public struct MediaBinTile: Equatable, Identifiable {
     /// Prefixed so colors, motion looks and media never collide: "color:<id>", "motion:<id>", "media:<id>".
     public var id: String
     public var title: String
@@ -18,6 +18,11 @@ public struct BackgroundChoiceTile: Equatable, Identifiable {
     public var bottom: RGBAColor?
     /// Image or thumbnail file for media tiles.
     public var thumbnailPath: String?
+    /// Foreground media covers the slide text while it is live.
+    public var behavior: MediaBehavior = .background
+
+    /// The Media Bin item id for media tiles, nil for colors.
+    public var mediaID: String? { id.hasPrefix("media:") ? String(id.dropFirst(6)) : nil }
 
     public init(id: String, title: String, kind: BackgroundChoiceKind, isLive: Bool, top: RGBAColor? = nil, bottom: RGBAColor? = nil, thumbnailPath: String? = nil) {
         self.id = id
@@ -45,8 +50,10 @@ public struct BackgroundMediaChoice: Equatable {
     public var path: String
     public var isVideo: Bool
     public var thumbnailPath: String?
+    public var behavior: MediaBehavior
 
-    public init(id: String, name: String, path: String, isVideo: Bool, thumbnailPath: String? = nil) {
+    public init(id: String, name: String, path: String, isVideo: Bool, thumbnailPath: String? = nil, behavior: MediaBehavior = .background) {
+        self.behavior = behavior
         self.id = id
         self.name = name
         self.path = path
@@ -91,7 +98,7 @@ public struct OperatorLayerStatus: Equatable, Identifiable {
     }
 }
 
-public enum BackgroundLayerPanel {
+public enum MediaBinPanel {
     /// "Background: <name>" for whatever is live, or "Background: None" when the layer is cleared.
     public static func liveLabel(_ state: BackgroundLayerState) -> String {
         "Background: " + liveName(state)
@@ -113,11 +120,11 @@ public enum BackgroundLayerPanel {
         state: BackgroundLayerState,
         colors: [GradientBackground],
         media: [BackgroundMediaChoice]
-    ) -> [BackgroundChoiceTile] {
+    ) -> [MediaBinTile] {
         let mediaLive = !state.cleared && !(state.mediaPath ?? "").isEmpty
         let colorLive = !state.cleared && !mediaLive
-        var tiles: [BackgroundChoiceTile] = colors.map { color in
-            BackgroundChoiceTile(
+        var tiles: [MediaBinTile] = colors.map { color in
+            MediaBinTile(
                 id: "color:\(color.id)",
                 title: color.name,
                 kind: .color,
@@ -127,15 +134,23 @@ public enum BackgroundLayerPanel {
             )
         }
         tiles += media.map { item in
-            BackgroundChoiceTile(
+            var tile = MediaBinTile(
                 id: "media:\(item.id)",
                 title: item.name,
                 kind: item.isVideo ? .video : .image,
                 isLive: mediaLive && item.path == state.mediaPath,
                 thumbnailPath: item.thumbnailPath ?? (item.isVideo ? nil : item.path)
             )
+            tile.behavior = item.behavior
+            return tile
         }
         return tiles
+    }
+
+    /// Colors always show. Media shows when it is in the chosen folder or playlist (nil = all media).
+    public static func filter(_ tiles: [MediaBinTile], mediaIDs: Set<String>?) -> [MediaBinTile] {
+        guard let mediaIDs else { return tiles }
+        return tiles.filter { tile in tile.mediaID.map { mediaIDs.contains($0) } ?? true }
     }
 
     /// Background, Slide and Logo layer states for the clear-button row.

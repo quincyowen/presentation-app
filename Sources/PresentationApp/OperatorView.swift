@@ -22,12 +22,12 @@ struct OperatorView: View {
         VStack(spacing: 0) {
             header
             if mode == "Show" {
-                BackgroundLayerView(engine: engine)
+                MediaBinView(engine: engine)
             }
             if mode == "Library" {
                 LibraryView(engine: engine)
-            } else if mode == "Media" {
-                MediaBinView(engine: engine, currentItem: currentItem)
+            } else if mode == "Media Bin" {
+                MediaBinLibraryView(engine: engine, currentItem: currentItem)
             } else {
                 BoothScreen(
                     organization: engine.plan.organizationName,
@@ -117,7 +117,7 @@ struct OperatorView: View {
             Picker("Mode", selection: $mode) {
                 Text("Show").tag("Show")
                 Text("Library").tag("Library")
-                Text("Media").tag("Media")
+                Text("Media Bin").tag("Media Bin")
             }
             .pickerStyle(.segmented)
             .frame(width: 280)
@@ -151,7 +151,12 @@ struct OperatorView: View {
     }
 
     private var session: OperatorSession {
-        OperatorSession(plan: engine.plan, liveIndex: engine.liveIndex, cleared: engine.cleared, showingLogo: engine.showingLogo)
+        var cleared = engine.cleared
+        if MediaBehavior.coversText(engine.liveMediaItem(), backgroundCleared: cleared.contains(.background)) {
+            cleared.insert(.slide)
+            cleared.insert(.lowerThird)
+        }
+        return OperatorSession(plan: engine.plan, liveIndex: engine.liveIndex, cleared: cleared, showingLogo: engine.showingLogo)
     }
 
     private var liveModel: AudienceModel {

@@ -639,14 +639,15 @@ final class Engine: ObservableObject, ShowControl {
         }
         let placement = logoPlacement
         let mediaItem = liveMediaItem()
+        let foreground = MediaBehavior.coversText(mediaItem, backgroundCleared: cleared.contains(.background))
         compositor.setSnapshot(RenderSnapshot(
             outputs: renderOutputs,
             slideLines: slide?.lines ?? [],
             slideImagePath: slide?.imagePath,
             slideReference: slide?.reference,
             slideType: slide?.itemType ?? .song,
-            slideCleared: cleared.contains(.slide),
-            lowerCleared: cleared.contains(.lowerThird),
+            slideCleared: cleared.contains(.slide) || foreground,
+            lowerCleared: cleared.contains(.lowerThird) || foreground,
             announcement: announcement,
             announcementCleared: cleared.contains(.announcements) || announcement.isEmpty,
             overlay: overlay,

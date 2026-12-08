@@ -122,7 +122,7 @@ extension Engine {
 
     func selectBackground(id: String) {
         guard catalog.backgrounds.contains(where: { $0.id == id }) else { return }
-        chooseBackgroundTile("color:\(id)")
+        chooseMediaBinTile("color:\(id)")
     }
 
     func applyCatalogBackground() {

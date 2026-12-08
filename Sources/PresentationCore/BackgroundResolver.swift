@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the background layer shows right now, decided in one place so the strip, the Live preview, the
+/// What the background layer shows right now, decided in one place so the Media Bin, the Live preview, the
 /// audience window and every output all agree. The layer is a color or the operator's own image or video.
 public struct LiveBackground: Equatable {
     public enum Source: Equatable {
@@ -33,7 +33,7 @@ public struct LiveBackground: Equatable {
         return false
     }
 
-    /// The tile id in the Background / Media strip that stands for this background, or nil when cleared.
+    /// The tile id in the Media Bin that stands for this background, or nil when cleared.
     public func tileID(mediaItemID: (String) -> String?) -> String? {
         switch source {
         case .none: return nil
@@ -57,7 +57,7 @@ public enum BackgroundResolver {
     }
 
     /// Order of precedence: cleared, then an image or video assigned to this slide, then one assigned to this
-    /// item, then the background picked in the strip, then the catalog's active color.
+    /// item, then the background picked in the Media Bin, then the catalog's active color.
     public static func resolve(
         catalog: SongCatalog,
         itemIndex: Int?,

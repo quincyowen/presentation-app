@@ -17,6 +17,7 @@ public struct MediaAssignment: Equatable {
 }
 
 public struct MediaSettingsPatch: Equatable {
+    public var behavior: MediaBehavior?
     public var loop: Bool?
     public var trimStart: Double?
     public var trimEnd: Double?
@@ -26,7 +27,8 @@ public struct MediaSettingsPatch: Equatable {
     public var transport: PlaybackState?
     public var position: Double?
 
-    public init(loop: Bool? = nil, trimStart: Double? = nil, trimEnd: Double? = nil, clearTrimEnd: Bool = false, scale: MediaScale? = nil, background: MediaBackgroundMode? = nil, transport: PlaybackState? = nil, position: Double? = nil) {
+    public init(loop: Bool? = nil, trimStart: Double? = nil, trimEnd: Double? = nil, clearTrimEnd: Bool = false, scale: MediaScale? = nil, background: MediaBackgroundMode? = nil, transport: PlaybackState? = nil, position: Double? = nil, behavior: MediaBehavior? = nil) {
+        self.behavior = behavior
         self.loop = loop
         self.trimStart = trimStart
         self.trimEnd = trimEnd
@@ -251,6 +253,41 @@ public final class MediaLibraryService {
     }
 
     @discardableResult
+    public func rename(itemID: String, name: String) throws -> MediaItem {
+        lock.lock()
+        guard library.rename(itemID, to: name), let item = library.items.first(where: { $0.id == itemID }) else {
+            lock.unlock()
+            throw MediaLibraryError.message("Give the media a name.")
+        }
+        lock.unlock()
+        _ = commit()
+        onChanged?()
+        return item
+    }
+
+    public func remove(itemID: String) throws {
+        lock.lock()
+        guard library.remove(itemID) else {
+            lock.unlock()
+            throw MediaLibraryError.message("That media is not in the bin.")
+        }
+        lock.unlock()
+        _ = commit()
+        onChanged?()
+    }
+
+    public func removeFromPlaylist(itemID: String, playlistID: String) throws {
+        lock.lock()
+        guard library.removeItem(itemID, fromPlaylist: playlistID) else {
+            lock.unlock()
+            throw MediaLibraryError.message("No playlist with that id.")
+        }
+        lock.unlock()
+        _ = commit()
+        onChanged?()
+    }
+
+    @discardableResult
     public func updateSettings(id: String, patch: MediaSettingsPatch) throws -> MediaItem {
         lock.lock()
         guard let index = library.items.firstIndex(where: { $0.id == id }) else {
@@ -258,6 +295,7 @@ public final class MediaLibraryService {
             throw MediaLibraryError.message("No media with that id.")
         }
         var settings = library.items[index].settings
+        if let behavior = patch.behavior { settings.behavior = behavior }
         if let loop = patch.loop { settings.loop = loop }
         if let trimStart = patch.trimStart { settings.trimStart = trimStart }
         if patch.clearTrimEnd { settings.trimEnd = nil }
@@ -448,7 +486,8 @@ public final class MediaLibraryService {
                 scale: Self.string(body["scale"]).flatMap(MediaScale.init(rawValue:)),
                 background: Self.string(body["background"]).flatMap(MediaBackgroundMode.init(rawValue:)),
                 transport: Self.string(body["transport"]).flatMap(PlaybackState.init(rawValue:)),
-                position: Self.double(body["position"])
+                position: Self.double(body["position"]),
+                behavior: Self.string(body["behavior"]).flatMap(MediaBehavior.init(rawValue:))
             )
             let item = try updateSettings(id: id, patch: patch)
             return .ok(Self.itemJSON(item, root: store.root))
@@ -644,6 +683,7 @@ public final class MediaLibraryService {
             "trimStart": item.settings.trimStart,
             "scale": item.settings.scale.rawValue,
             "background": item.settings.background.rawValue,
+            "behavior": item.settings.behavior.rawValue,
             "transport": item.settings.transport.rawValue,
             "position": item.settings.position,
             "muted": true,

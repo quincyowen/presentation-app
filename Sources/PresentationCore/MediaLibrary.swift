@@ -70,7 +70,29 @@ public enum PlaybackState: String, Codable, CaseIterable, Equatable {
     }
 }
 
+/// ProPresenter's media Behavior. Background media sits behind the slide
+/// text. Foreground media plays in front of it, so the words are hidden
+/// while it is live.
+public enum MediaBehavior: String, Codable, CaseIterable, Hashable {
+    case background
+    case foreground
+
+    public var title: String {
+        switch self {
+        case .background: return "Background"
+        case .foreground: return "Foreground"
+        }
+    }
+
+    /// True when the live media covers the slide and lower-third text.
+    public static func coversText(_ item: MediaItem?, backgroundCleared: Bool) -> Bool {
+        guard let item, !backgroundCleared else { return false }
+        return item.settings.behavior == .foreground
+    }
+}
+
 public struct MediaSettings: Codable, Equatable {
+    public var behavior: MediaBehavior = .background
     public var loop: Bool
     public var trimStart: Double
     public var trimEnd: Double?
@@ -90,6 +112,24 @@ public struct MediaSettings: Codable, Equatable {
         self.transport = transport
         self.position = position
         self.muted = true
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case behavior, loop, trimStart, trimEnd, scale, background, transport, position, muted
+    }
+
+    /// Bins saved before Behavior existed open as Background.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        behavior = try c.decodeIfPresent(MediaBehavior.self, forKey: .behavior) ?? .background
+        loop = try c.decode(Bool.self, forKey: .loop)
+        trimStart = try c.decode(Double.self, forKey: .trimStart)
+        trimEnd = try c.decodeIfPresent(Double.self, forKey: .trimEnd)
+        scale = try c.decode(MediaScale.self, forKey: .scale)
+        background = try c.decode(MediaBackgroundMode.self, forKey: .background)
+        transport = try c.decode(PlaybackState.self, forKey: .transport)
+        position = try c.decode(Double.self, forKey: .position)
+        muted = true
     }
 
     public static func standard(for kind: LibraryMediaKind) -> MediaSettings {
@@ -487,6 +527,30 @@ public struct MediaLibrary: Codable, Equatable {
         guard let index = items.firstIndex(where: { $0.id == itemID }) else { return false }
         if let folderID, !folders.contains(where: { $0.id == folderID }) { return false }
         items[index].folderID = folderID
+        return true
+    }
+
+    @discardableResult
+    public mutating func rename(_ itemID: String, to name: String) -> Bool {
+        let clean = MediaLibrary.cleanName(name)
+        guard !clean.isEmpty, let index = items.firstIndex(where: { $0.id == itemID }) else { return false }
+        items[index].name = clean
+        return true
+    }
+
+    /// Takes an item out of the bin and every playlist. The copied file stays on disk.
+    @discardableResult
+    public mutating func remove(_ itemID: String) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return false }
+        items.remove(at: index)
+        for p in playlists.indices { playlists[p].itemIDs.removeAll { $0 == itemID } }
+        return true
+    }
+
+    @discardableResult
+    public mutating func removeItem(_ itemID: String, fromPlaylist playlistID: String) -> Bool {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return false }
+        playlists[index].itemIDs.removeAll { $0 == itemID }
         return true
     }
 

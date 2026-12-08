@@ -1,7 +1,7 @@
 import XCTest
 @testable import PresentationCore
 
-final class BackgroundLayerPanelTests: XCTestCase {
+final class MediaBinPanelTests: XCTestCase {
     private let colors = [
         BackgroundResolver.black,
         GradientBackground(id: "midnight", name: "Midnight", top: RGBAColor(r: 0.1, g: 0.1, b: 0.3, a: 1), bottom: .black),
@@ -13,32 +13,32 @@ final class BackgroundLayerPanelTests: XCTestCase {
     ]
 
     func testLiveLabelNamesTheLiveBackgroundOrNone() {
-        XCTAssertEqual(BackgroundLayerPanel.liveLabel(BackgroundLayerState(cleared: false, colorName: "Ember", colorID: "ember")), "Background: Ember")
-        XCTAssertEqual(BackgroundLayerPanel.liveLabel(BackgroundLayerState(cleared: false, mediaPath: "/m/cross.jpg", mediaName: "Cross Hill", colorName: "Ember")), "Background: Cross Hill")
-        XCTAssertEqual(BackgroundLayerPanel.liveLabel(BackgroundLayerState(cleared: false, mediaPath: "/m/unnamed.png")), "Background: unnamed.png")
-        XCTAssertEqual(BackgroundLayerPanel.liveLabel(BackgroundLayerState(cleared: true, mediaPath: "/m/cross.jpg", mediaName: "Cross Hill", colorName: "Ember")), "Background: None")
+        XCTAssertEqual(MediaBinPanel.liveLabel(BackgroundLayerState(cleared: false, colorName: "Ember", colorID: "ember")), "Background: Ember")
+        XCTAssertEqual(MediaBinPanel.liveLabel(BackgroundLayerState(cleared: false, mediaPath: "/m/cross.jpg", mediaName: "Cross Hill", colorName: "Ember")), "Background: Cross Hill")
+        XCTAssertEqual(MediaBinPanel.liveLabel(BackgroundLayerState(cleared: false, mediaPath: "/m/unnamed.png")), "Background: unnamed.png")
+        XCTAssertEqual(MediaBinPanel.liveLabel(BackgroundLayerState(cleared: true, mediaPath: "/m/cross.jpg", mediaName: "Cross Hill", colorName: "Ember")), "Background: None")
     }
 
     func testTilesAreColorsThenUserMediaWithNoGeneratedLooks() {
-        let tiles = BackgroundLayerPanel.tiles(state: BackgroundLayerState(cleared: false, colorName: "Black", colorID: "black"), colors: colors, media: media)
+        let tiles = MediaBinPanel.tiles(state: BackgroundLayerState(cleared: false, colorName: "Black", colorID: "black"), colors: colors, media: media)
         XCTAssertEqual(tiles.map(\.id), ["color:black", "color:midnight", "color:ember", "media:m1", "media:m2"])
         XCTAssertEqual(tiles.map(\.kind), [.color, .color, .color, .image, .video])
     }
 
     func testOnlyTheLiveTileIsMarked() {
-        let color = BackgroundLayerPanel.tiles(state: BackgroundLayerState(cleared: false, colorName: "Ember", colorID: "ember"), colors: colors, media: media)
+        let color = MediaBinPanel.tiles(state: BackgroundLayerState(cleared: false, colorName: "Ember", colorID: "ember"), colors: colors, media: media)
         XCTAssertEqual(color.filter(\.isLive).map(\.id), ["color:ember"])
-        let video = BackgroundLayerPanel.tiles(state: BackgroundLayerState(cleared: false, mediaPath: "/m/clouds.mp4", mediaIsVideo: true, colorName: "Ember", colorID: "ember"), colors: colors, media: media)
+        let video = MediaBinPanel.tiles(state: BackgroundLayerState(cleared: false, mediaPath: "/m/clouds.mp4", mediaIsVideo: true, colorName: "Ember", colorID: "ember"), colors: colors, media: media)
         XCTAssertEqual(video.filter(\.isLive).map(\.id), ["media:m2"])
-        let cleared = BackgroundLayerPanel.tiles(state: BackgroundLayerState(cleared: true, colorID: "ember"), colors: colors, media: media)
+        let cleared = MediaBinPanel.tiles(state: BackgroundLayerState(cleared: true, colorID: "ember"), colors: colors, media: media)
         XCTAssertTrue(cleared.allSatisfy { !$0.isLive })
     }
 
     func testLayerStatusesShowEachLayerState() {
-        let live = BackgroundLayerPanel.layerStatuses(background: BackgroundLayerState(cleared: false, colorName: "Midnight", colorID: "midnight"), slideCleared: false, hasSlide: true, logoShowing: false)
+        let live = MediaBinPanel.layerStatuses(background: BackgroundLayerState(cleared: false, colorName: "Midnight", colorID: "midnight"), slideCleared: false, hasSlide: true, logoShowing: false)
         XCTAssertEqual(live.map(\.detail), ["Midnight", "Showing", "Hidden"])
         XCTAssertEqual(live.map(\.isLive), [true, true, false])
-        let cleared = BackgroundLayerPanel.layerStatuses(background: BackgroundLayerState(cleared: true, colorName: "Midnight"), slideCleared: true, hasSlide: true, logoShowing: true)
+        let cleared = MediaBinPanel.layerStatuses(background: BackgroundLayerState(cleared: true, colorName: "Midnight"), slideCleared: true, hasSlide: true, logoShowing: true)
         XCTAssertEqual(cleared.map(\.detail), ["Cleared", "Cleared", "Showing"])
         XCTAssertEqual(cleared.map(\.isLive), [false, false, true])
     }
@@ -67,7 +67,7 @@ final class BackgroundResolverTests: XCTestCase {
             let next = BackgroundResolver.choosing(tileID: tile, catalog: c, itemIndex: nil, slideID: nil, mediaPath: { mediaPaths[$0] })
             let live = resolve(try! XCTUnwrap(next))
             let id = live.tileID(mediaItemID: { path in mediaPaths.first { $0.value == path }?.key })
-            XCTAssertEqual(id, tile, "the strip says \(tile) is live, the renderer must agree")
+            XCTAssertEqual(id, tile, "the Media Bin says \(tile) is live, the renderer must agree")
         }
     }
 

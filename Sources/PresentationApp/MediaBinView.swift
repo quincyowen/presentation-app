@@ -3,464 +3,279 @@ import PresentationCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The Media Bin on the Show screen: what is live, the bin of imported images and videos, one click to go live, right-click for settings.
 struct MediaBinView: View {
     @ObservedObject var engine: Engine
-    var currentItem: Int
-    @State private var query = ""
-    @State private var kind = "all"
-    @State private var folderID: String?
-    @State private var playlistID: String?
-    @State private var selectedID: String?
-    @State private var folderName = ""
-    @State private var playlistName = ""
-    @State private var trimStart = "0"
-    @State private var trimEnd = ""
+    @State private var thumbnails: [String: NSImage] = [:]
+    @State private var dropTargeted = false
+    /// "" = all media, "folder:<id>" or "playlist:<id>".
+    @State private var scope = ""
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            sidebar
-            browser
-            inspector
-        }
-        .padding(12)
-        .background(BoothPalette.canvas)
-        .onChange(of: selectedID) { _, _ in loadTrim() }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            loadDrop(providers) { urls in
-                engine.importMedia(urls: urls)
-            }
-        }
-    }
-
-    private var visibleItems: [MediaItem] {
-        engine.bin.search(
-            text: query,
-            kind: kind == "all" ? nil : LibraryMediaKind(rawValue: kind),
-            folderID: playlistID == nil ? folderID : nil,
-            playlistID: playlistID
-        )
-    }
-
-    private var selected: MediaItem? {
-        engine.bin.items.first { $0.id == selectedID }
-    }
-
-    private var sidebar: some View {
+        let state = engine.backgroundLayerState()
+        let tiles = MediaBinPanel.filter(engine.mediaBinTiles(), mediaIDs: scopedIDs)
         VStack(alignment: .leading, spacing: 8) {
-            Text("Library")
-                .font(.headline)
-            sidebarButton("All media", selected: folderID == nil && playlistID == nil) {
-                folderID = nil
-                playlistID = nil
-            }
-            Text("Folders")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ForEach(engine.bin.folders) { folder in
-                sidebarButton(folder.name, selected: folderID == folder.id && playlistID == nil) {
-                    folderID = folder.id
-                    playlistID = nil
-                }
-                .onDrop(of: [.text], isTargeted: nil) { providers in
-                    loadText(providers) { text in
-                        guard text.hasPrefix("item:") else { return }
-                        let id = String(text.dropFirst(5))
-                        _ = try? engine.mediaLibrary.move(itemID: id, folderID: folder.id)
-                    }
-                }
-            }
-            HStack {
-                TextField("New folder", text: $folderName)
-                    .textFieldStyle(.roundedBorder)
-                Button("Add") { addFolder() }
-                    .buttonStyle(.bordered)
-            }
-            Text("Playlists")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.top, 6)
-            ForEach(engine.bin.playlists) { playlist in
-                sidebarButton(playlist.name, selected: playlistID == playlist.id) {
-                    playlistID = playlist.id
-                    folderID = nil
-                }
-                .onDrop(of: [.text], isTargeted: nil) { providers in
-                    loadText(providers) { text in
-                        guard text.hasPrefix("item:") else { return }
-                        let id = String(text.dropFirst(5))
-                        _ = try? engine.mediaLibrary.addToPlaylist(itemID: id, playlistID: playlist.id)
-                    }
-                }
-            }
-            HStack {
-                TextField("New playlist", text: $playlistName)
-                    .textFieldStyle(.roundedBorder)
-                Button("Add") { addPlaylist() }
-                    .buttonStyle(.bordered)
-            }
-            Spacer(minLength: 0)
-            Text("Drop files or a folder here. Video and audio stay muted.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .padding(12)
-        .frame(width: 240)
-        .background(BoothPalette.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var browser: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Media")
+            HStack(spacing: 12) {
+                Text("MEDIA BIN")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(BoothPalette.amber)
+                Text(MediaBinPanel.liveLabel(state))
                     .font(.headline)
-                Spacer()
-                Picker("Type", selection: $kind) {
-                    Text("All").tag("all")
-                    Text("Images").tag(LibraryMediaKind.image.rawValue)
-                    Text("Video").tag(LibraryMediaKind.video.rawValue)
-                    Text("Audio").tag(LibraryMediaKind.audio.rawValue)
+                    .foregroundStyle(.white)
+                    .accessibilityLabel(MediaBinPanel.liveLabel(state))
+                if state.cleared {
+                    Text("Cleared")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.red.opacity(0.35))
+                        .clipShape(Capsule())
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 320)
+                Spacer()
+                Picker("Show", selection: $scope) {
+                    Text("All media").tag("")
+                    ForEach(engine.bin.folders) { Text("Folder: \($0.name)").tag("folder:\($0.id)") }
+                    ForEach(engine.bin.playlists) { Text("Playlist: \($0.name)").tag("playlist:\($0.id)") }
+                }
+                .frame(width: 200)
+                .accessibilityLabel("Media Bin folder or playlist")
+                Text("Click to go live. Right-click for settings. Drop images or videos here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Import media…") { importMedia() }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Import media")
+                Button("Clear Background") { engine.clearBackground() }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Clear Background")
             }
-            TextField("Search", text: $query)
-                .textFieldStyle(.roundedBorder)
-            ScrollView {
-                VStack(spacing: 4) {
-                    ForEach(visibleItems) { item in
-                        Button {
-                            selectedID = item.id
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name).font(.subheadline.weight(.semibold))
-                                    Text(meta(item))
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(item.kind.title)
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .padding(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(item.id == selectedID ? Color.white.opacity(0.12) : Color.white.opacity(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(tiles) { tile in
+                        Button { engine.chooseMediaBinTile(tile.id) } label: {
+                            tileView(tile)
                         }
                         .buttonStyle(.plain)
-                        .onDrag { NSItemProvider(object: NSString(string: "item:\(item.id)")) }
+                        .contextMenu { menu(for: tile) }
+                        .accessibilityLabel("\(tile.kindLabel) \(tile.behavior.title.lowercased()) \(tile.title)\(tile.isLive ? ", live" : "")")
                     }
                 }
-            }
-            HStack {
-                Button("Import files or folder") { pickMedia() }
-                    .buttonStyle(.borderedProminent)
-                Button("Import logo") { pickLogo() }
-                    .buttonStyle(.bordered)
+                .padding(.vertical, 2)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(BoothPalette.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var inspector: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let selected {
-                Text(selected.name)
-                    .font(.headline)
-                Text(meta(selected))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Loop", isOn: loopBinding(selected))
-                    .disabled(selected.kind == .image)
-                HStack {
-                    Text("Start")
-                    TextField("0", text: $trimStart)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 64)
-                    Text("End")
-                    TextField("end", text: $trimEnd)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 64)
-                    Button("Set") { applyTrim(selected) }
-                        .buttonStyle(.bordered)
-                }
-                .font(.caption)
-                Picker("Scale", selection: scaleBinding(selected)) {
-                    ForEach(MediaScale.allCases, id: \.self) { scale in
-                        Text(scale.title).tag(scale)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .disabled(selected.kind == .audio)
-                if selected.kind == .video {
-                    Picker("Background", selection: backgroundBinding(selected)) {
-                        ForEach(MediaBackgroundMode.allCases, id: \.self) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                HStack {
-                    Button(selected.settings.transport == .playing ? "Playing" : "Play") { transport(selected, "play") }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(selected.kind == .image)
-                    Button("Pause") { transport(selected, "pause") }
-                        .buttonStyle(.bordered)
-                        .disabled(selected.kind == .image)
-                }
-                if let duration = selected.duration, duration > 0, selected.kind != .image {
-                    Slider(value: positionBinding(selected), in: 0...max(duration, 0.1))
-                }
-                Text(selected.kind == .audio ? "Audio stays muted." : "Playback stays muted.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Button("Use on this item") { useOnItem(selected) }
-                    .buttonStyle(.bordered)
-                    .disabled(!selected.canBeBackground)
-                if let playlistID {
-                    Button("Add to playlist") {
-                        _ = try? engine.mediaLibrary.addToPlaylist(itemID: selected.id, playlistID: playlistID)
-                    }
-                    .buttonStyle(.bordered)
-                }
-            } else {
-                Text("Select a file")
-                    .font(.headline)
-                Text("Loop, trim, fit, and play live here. Nothing is sent to the speakers.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Divider().overlay(Color.white.opacity(0.08))
-            logoSection
-            Spacer(minLength: 0)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.black.opacity(0.35))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Color.accentColor, lineWidth: dropTargeted ? 3 : 0)
+        )
+        .onDrop(of: [UTType.fileURL], isTargeted: $dropTargeted) { providers in
+            handleDrop(providers)
         }
-        .padding(12)
-        .frame(width: 280)
-        .background(BoothPalette.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .onAppear { loadThumbnails(tiles) }
+        .onChange(of: tiles.map { $0.thumbnailPath ?? "" }) { _, _ in loadThumbnails(tiles) }
     }
 
-    private var logoSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Logo")
-                .font(.headline)
-            if engine.bin.logos.logos.isEmpty {
-                Text("Import a PNG or JPEG. Press L on the Show screen to toggle it.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(engine.bin.logos.logos) { logo in
-                Button {
-                    engine.useLogo(logo.id)
-                } label: {
-                    HStack {
-                        Text(logo.name).lineLimit(1)
-                        Spacer()
-                        if logo.id == engine.bin.logos.activeID {
-                            Text("Active").font(.caption2)
+    private var scopedIDs: Set<String>? {
+        if scope.hasPrefix("folder:") {
+            return Set(engine.bin.search(text: "", kind: nil, folderID: String(scope.dropFirst(7)), playlistID: nil).map(\.id))
+        }
+        if scope.hasPrefix("playlist:") {
+            return Set(engine.bin.search(text: "", kind: nil, folderID: nil, playlistID: String(scope.dropFirst(9))).map(\.id))
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private func menu(for tile: MediaBinTile) -> some View {
+        Button("Go live") { engine.chooseMediaBinTile(tile.id) }
+        if let id = tile.mediaID, let item = engine.bin.items.first(where: { $0.id == id }) {
+            Divider()
+            MediaBinItemMenu(engine: engine, item: item, playlistID: scope.hasPrefix("playlist:") ? String(scope.dropFirst(9)) : nil)
+        }
+    }
+
+    private func loadThumbnails(_ tiles: [MediaBinTile]) {
+        for tile in tiles {
+            guard let path = tile.thumbnailPath, thumbnails[path] == nil else { continue }
+            if let image = NSImage(contentsOfFile: path) { thumbnails[path] = image }
+        }
+    }
+
+    private func tileView(_ tile: MediaBinTile) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let path = tile.thumbnailPath, let image = thumbnail(path) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        LinearGradient(
+                            colors: [color(tile.top), color(tile.bottom)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        if tile.kind == .video {
+                            Image(systemName: "play.rectangle.fill")
+                                .font(.title)
+                                .foregroundStyle(.white.opacity(0.85))
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .font(.subheadline)
-            }
-            if engine.bin.logos.active != nil {
-                HStack {
-                    Button("Full screen") { engine.useLogoPreset(LogoPreset.fullScreen.rawValue) }
-                    Button("Corner") { engine.useLogoPreset(LogoPreset.cornerBug.rawValue) }
+                .frame(width: 132, height: 74)
+                .clipped()
+                if tile.behavior == .foreground {
+                    Text("FG")
+                        .font(.caption2.weight(.heavy))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.blue)
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                        .padding(4)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .help("Foreground: covers the slide text while live")
                 }
-                .buttonStyle(.bordered)
-                .font(.caption)
-                HStack {
-                    Text("Fade")
-                        .font(.caption)
-                    Text(String(format: "%.1fs", engine.logoPlacement.fadeIn))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Stepper("In", value: fadeBinding, in: 0...10, step: 0.1)
-                        .labelsHidden()
+                if tile.isLive {
+                    Text("LIVE")
+                        .font(.caption2.weight(.heavy))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.red)
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                        .padding(4)
                 }
             }
-            Button(engine.showingLogo ? "Hide logo" : "Show logo") { engine.toggleLogo() }
-                .buttonStyle(.borderedProminent)
-            Text("L toggles the logo.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func sidebarButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(selected ? Color.white.opacity(0.12) : Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func meta(_ item: MediaItem) -> String {
-        var parts = [item.kind.title]
-        if let duration = item.duration, duration > 0 {
-            let total = Int(duration.rounded())
-            parts.append(String(format: "%d:%02d", total / 60, total % 60))
-        }
-        if let width = item.width, let height = item.height, width > 0, height > 0 {
-            parts.append("\(width)×\(height)")
-        }
-        parts.append(item.settings.transport.title)
-        return parts.joined(separator: " · ")
-    }
-
-    private func loopBinding(_ item: MediaItem) -> Binding<Bool> {
-        Binding(
-            get: { engine.bin.items.first { $0.id == item.id }?.settings.loop ?? item.settings.loop },
-            set: { value in
-                _ = try? engine.mediaLibrary.updateSettings(id: item.id, patch: MediaSettingsPatch(loop: value))
+            HStack(spacing: 4) {
+                Text(tile.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text(tile.kindLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 4)
+        }
+        .frame(width: 132)
+        .background(Color.black.opacity(0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(tile.isLive ? Color.red : Color.white.opacity(0.16), lineWidth: tile.isLive ? 3 : 1)
         )
     }
 
-    private func scaleBinding(_ item: MediaItem) -> Binding<MediaScale> {
-        Binding(
-            get: { engine.bin.items.first { $0.id == item.id }?.settings.scale ?? item.settings.scale },
-            set: { value in
-                _ = try? engine.mediaLibrary.updateSettings(id: item.id, patch: MediaSettingsPatch(scale: value))
+    private func color(_ rgba: RGBAColor?) -> Color {
+        guard let rgba else { return Color(white: 0.15) }
+        return Color(red: rgba.r, green: rgba.g, blue: rgba.b, opacity: rgba.a)
+    }
+
+    private func thumbnail(_ path: String) -> NSImage? {
+        thumbnails[path]
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                var url: URL?
+                if let data = item as? Data { url = URL(dataRepresentation: data, relativeTo: nil) }
+                else if let u = item as? URL { url = u }
+                if let url { lock.lock(); urls.append(url); lock.unlock() }
             }
-        )
-    }
-
-    private func backgroundBinding(_ item: MediaItem) -> Binding<MediaBackgroundMode> {
-        Binding(
-            get: { engine.bin.items.first { $0.id == item.id }?.settings.background ?? item.settings.background },
-            set: { value in
-                _ = try? engine.mediaLibrary.updateSettings(id: item.id, patch: MediaSettingsPatch(background: value))
-            }
-        )
-    }
-
-    private func positionBinding(_ item: MediaItem) -> Binding<Double> {
-        Binding(
-            get: { engine.bin.items.first { $0.id == item.id }?.settings.position ?? item.settings.position },
-            set: { value in
-                _ = try? engine.mediaLibrary.updateSettings(id: item.id, patch: MediaSettingsPatch(position: value))
-            }
-        )
-    }
-
-    private var fadeBinding: Binding<Double> {
-        Binding(
-            get: { engine.logoPlacement.fadeIn },
-            set: { value in
-                _ = try? engine.mediaLibrary.setLogoFade(fadeIn: value, fadeOut: value)
-            }
-        )
-    }
-
-    private func loadTrim() {
-        guard let selected else {
-            trimStart = "0"
-            trimEnd = ""
-            return
         }
-        trimStart = String(format: "%.2f", selected.settings.trimStart)
-        if let end = selected.settings.trimEnd {
-            trimEnd = String(format: "%.2f", end)
-        } else {
-            trimEnd = ""
+        group.notify(queue: .main) {
+            guard !urls.isEmpty else { return }
+            let count = engine.importIntoMediaBin(urls: urls)
+            if count == 0 { engine.statusLine = "No images or videos found in what you dropped." }
         }
+        return true
     }
 
-    private func applyTrim(_ item: MediaItem) {
-        let start = Double(trimStart) ?? 0
-        let end = Double(trimEnd)
-        _ = try? engine.mediaLibrary.updateSettings(
-            id: item.id,
-            patch: MediaSettingsPatch(trimStart: start, trimEnd: end, clearTrimEnd: trimEnd.trimmingCharacters(in: .whitespaces).isEmpty)
-        )
-    }
-
-    private func transport(_ item: MediaItem, _ action: String, position: Double? = nil) {
-        let scrubAt = position ?? item.settings.position
-        do {
-            _ = try engine.mediaLibrary.setTransport(id: item.id, action: action, position: action == "scrub" ? scrubAt : position)
-        } catch {
-            engine.statusLine = error.localizedDescription
-        }
-    }
-
-    private func useOnItem(_ item: MediaItem) {
-        do {
-            _ = try engine.mediaLibrary.setBackground(itemID: item.id, orderIndex: currentItem, slideID: nil)
-        } catch {
-            engine.statusLine = error.localizedDescription
-        }
-    }
-
-    private func addFolder() {
-        do {
-            _ = try engine.mediaLibrary.addFolder(name: folderName, parentID: folderID)
-            folderName = ""
-        } catch {
-            engine.statusLine = error.localizedDescription
-        }
-    }
-
-    private func addPlaylist() {
-        do {
-            _ = try engine.mediaLibrary.addPlaylist(name: playlistName)
-            playlistName = ""
-        } catch {
-            engine.statusLine = error.localizedDescription
-        }
-    }
-
-    private func pickMedia() {
+    private func importMedia() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
-        panel.allowedContentTypes = [.image, .movie, .audio, .folder]
-        panel.begin { response in
-            guard response == .OK else { return }
-            engine.importMedia(urls: panel.urls)
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.image, .movie, .mpeg4Movie, .quickTimeMovie, .heic, .jpeg, .png]
+        panel.message = "Choose images or videos (mp4, mov, m4v, jpg, png, heic) for the background."
+        if panel.runModal() == .OK {
+            engine.importIntoMediaBin(urls: panel.urls)
         }
     }
+}
 
-    private func pickLogo() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            engine.importLogo(url: url)
+/// Right-click settings for one item in the Media Bin, like ProPresenter's media inspector.
+struct MediaBinItemMenu: View {
+    @ObservedObject var engine: Engine
+    var item: MediaItem
+    var playlistID: String?
+
+    var body: some View {
+        let id = item.id
+        Picker("Behavior", selection: Binding(
+            get: { item.settings.behavior },
+            set: { engine.updateMediaBinItem(id, MediaSettingsPatch(behavior: $0)) }
+        )) {
+            ForEach(MediaBehavior.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-    }
-
-    private func loadDrop(_ providers: [NSItemProvider], assign: @escaping ([URL]) -> Void) -> Bool {
-        var urls: [URL] = []
-        let group = DispatchGroup()
-        for provider in providers {
-            group.enter()
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                if let url { urls.append(url) }
-                group.leave()
+        Picker("Scale", selection: Binding(
+            get: { item.settings.scale },
+            set: { engine.updateMediaBinItem(id, MediaSettingsPatch(scale: $0)) }
+        )) {
+            ForEach(MediaScale.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        if item.kind == .video {
+            Toggle("Loop", isOn: Binding(
+                get: { item.settings.loop },
+                set: { engine.updateMediaBinItem(id, MediaSettingsPatch(loop: $0)) }
+            ))
+            Picker("Playback", selection: Binding(
+                get: { item.settings.background },
+                set: { engine.updateMediaBinItem(id, MediaSettingsPatch(background: $0)) }
+            )) {
+                ForEach(MediaBackgroundMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         }
-        group.notify(queue: .main) { assign(urls) }
-        return !providers.isEmpty
+        Divider()
+        if !engine.bin.playlists.isEmpty {
+            Menu("Add to playlist") {
+                ForEach(engine.bin.playlists) { playlist in
+                    Button(playlist.name) { _ = try? engine.mediaLibrary.addToPlaylist(itemID: id, playlistID: playlist.id) }
+                }
+            }
+        }
+        if let playlistID {
+            Button("Remove from this playlist") { try? engine.mediaLibrary.removeFromPlaylist(itemID: id, playlistID: playlistID) }
+        }
+        if !engine.bin.folders.isEmpty {
+            Menu("Move to folder") {
+                Button("No folder") { _ = try? engine.mediaLibrary.move(itemID: id, folderID: nil) }
+                ForEach(engine.bin.folders) { folder in
+                    Button(folder.name) { _ = try? engine.mediaLibrary.move(itemID: id, folderID: folder.id) }
+                }
+            }
+        }
+        Button("Rename…") { rename() }
+        Button("Remove from Media Bin", role: .destructive) { engine.removeFromMediaBin(id) }
     }
 
-    private func loadText(_ providers: [NSItemProvider], assign: @escaping (String) -> Void) -> Bool {
-        guard let provider = providers.first else { return false }
-        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-            guard let text = object as? String else { return }
-            DispatchQueue.main.async { assign(text) }
-        }
-        return true
+    private func rename() {
+        let alert = NSAlert()
+        alert.messageText = "Rename media"
+        let field = NSTextField(string: item.name)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { engine.renameMediaBinItem(item.id, to: field.stringValue) }
     }
 }

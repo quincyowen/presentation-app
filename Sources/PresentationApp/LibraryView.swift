@@ -63,7 +63,7 @@ struct LibraryView: View {
             Button("Import songs…") { pickSongs() }
                 .buttonStyle(.bordered)
                 .help("ProPresenter 6/7, ChordPro, OpenLyrics, SongSelect or plain text. Slide breaks are added and punctuation is removed.")
-            Text("Media")
+            Text("Media Bin")
                 .font(.headline)
                 .padding(.top, 8)
             Text("\(engine.bin.items.count) files · video and audio stay muted")

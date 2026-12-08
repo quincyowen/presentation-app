@@ -244,7 +244,7 @@ private struct MediaSnapshot: View {
             .background(BoothPalette.panel)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 8) {
-                Text("Media").font(.headline)
+                Text("Media Bin").font(.headline)
                 row("Window", "96×64 · image")
                 row("Loop", "0.5 s · video · muted")
                 Spacer()

@@ -114,7 +114,7 @@ public struct SongCatalog: Codable, Equatable {
     public var slideMedia: [String: String]?
     /// Motion background used when a song or item does not set its own.
     public var motionDefault: MotionChoice?
-    /// The background the operator picked in the Background / Media strip. It applies to the whole service,
+    /// The background the operator picked in the Media Bin. It applies to the whole service,
     /// above any per-song or per-item motion look, until another one is picked.
     public var liveBackground: LiveBackgroundChoice?
 

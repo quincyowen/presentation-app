@@ -11,8 +11,8 @@ extension Engine {
         plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil
     }
 
-    /// One click on a tile in the Background / Media strip puts that background live on every output.
-    func chooseBackgroundTile(_ tileID: String) {
+    /// One click on a tile in the Media Bin puts that background live on every output.
+    func chooseMediaBinTile(_ tileID: String) {
         let choices = backgroundMediaChoices()
         if tileID.hasPrefix("media:"), liveItemIndex == nil, liveSlideID == nil {
             statusLine = "Add a slide to the service before using a media background."
@@ -32,7 +32,7 @@ extension Engine {
         try? SongCatalogStore.save(catalog)
         cleared.remove(.background)
         applyCatalogBackground()
-        statusLine = BackgroundLayerPanel.liveLabel(backgroundLayerState())
+        statusLine = MediaBinPanel.liveLabel(backgroundLayerState())
         publishSnapshot()
         objectWillChange.send()
     }
@@ -46,7 +46,8 @@ extension Engine {
                 name: item.name,
                 path: mediaLibrary.fileURL(for: item).path,
                 isVideo: item.kind == .video,
-                thumbnailPath: thumb
+                thumbnailPath: thumb,
+                behavior: item.settings.behavior
             )
         }
     }
@@ -71,8 +72,8 @@ extension Engine {
         )
     }
 
-    func backgroundLayerTiles() -> [BackgroundChoiceTile] {
-        BackgroundLayerPanel.tiles(
+    func mediaBinTiles() -> [MediaBinTile] {
+        MediaBinPanel.tiles(
             state: backgroundLayerState(),
             colors: BackgroundResolver.colors(in: catalog),
             media: backgroundMediaChoices()
@@ -80,7 +81,7 @@ extension Engine {
     }
 
     func layerStatuses() -> [OperatorLayerStatus] {
-        BackgroundLayerPanel.layerStatuses(
+        MediaBinPanel.layerStatuses(
             background: backgroundLayerState(),
             slideCleared: cleared.contains(.slide),
             hasSlide: !plan.slides.isEmpty,
@@ -88,9 +89,37 @@ extension Engine {
         )
     }
 
-    /// Imports files or folders chosen with the picker or dropped on the strip. Returns how many files came in.
+    /// Right-click settings from the Media Bin. Re-renders so Behavior shows at once.
+    func updateMediaBinItem(_ id: String, _ patch: MediaSettingsPatch) {
+        do {
+            let item = try mediaLibrary.updateSettings(id: id, patch: patch)
+            statusLine = "\(item.name): \(item.settings.behavior.title), \(item.settings.scale.title)\(item.kind == .video ? (item.settings.loop ? ", loops" : ", plays once") : "")."
+        } catch {
+            statusLine = error.localizedDescription
+        }
+        publishSnapshot()
+        objectWillChange.send()
+    }
+
+    func renameMediaBinItem(_ id: String, to name: String) {
+        do { _ = try mediaLibrary.rename(itemID: id, name: name) } catch { statusLine = error.localizedDescription }
+        objectWillChange.send()
+    }
+
+    func removeFromMediaBin(_ id: String) {
+        do {
+            try mediaLibrary.remove(itemID: id)
+            statusLine = "Removed from the Media Bin."
+        } catch {
+            statusLine = error.localizedDescription
+        }
+        publishSnapshot()
+        objectWillChange.send()
+    }
+
+    /// Imports files or folders chosen with the picker or dropped on the Media Bin. Returns how many files came in.
     @discardableResult
-    func importBackgroundMedia(urls: [URL]) -> Int {
+    func importIntoMediaBin(urls: [URL]) -> Int {
         let before = mediaLibrary.snapshot().items.count
         importMedia(urls: urls)
         return max(0, mediaLibrary.snapshot().items.count - before)
