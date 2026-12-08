@@ -73,8 +73,11 @@ extension Engine {
 
     func apiRouteOutput(_ id: UUID, _ body: [String: Any]) throws -> [String: Any] {
         try onMain {
-            guard outputs.contains(where: { $0.id == id }) else {
+            guard let current = outputs.first(where: { $0.id == id }) else {
                 throw PluginError.unavailable("No output \(id.uuidString).")
+            }
+            guard AirPlayRouteGuard.canRoute(current.kind) else {
+                throw PluginError.unavailable("\(current.name) is an \(current.kind.title) output and stays one. Pick an AirPlay screen in the AirPlay sheet instead.")
             }
             let json = JSONValue(any: body)
             guard let object = json.object, let config = AirPlayConfigCleaner.clean(object) else {

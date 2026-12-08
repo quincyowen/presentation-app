@@ -66,6 +66,7 @@ final class Engine: ObservableObject, ShowControl {
     private var appliedLinesPerSlide = 2
     var operatorReady = false
     let launchedAt = Date()
+    var airPlayWaitingDisplays: Set<String>?
 
     let home: URL
     private let compositor: Compositor
@@ -481,8 +482,39 @@ final class Engine: ObservableObject, ShowControl {
         publishSnapshot()
     }
 
+    /// Called when the operator opens the system AirPlay menu: the next new screen that joins gets the audience output.
+    func beginAirPlayWatch() {
+        airPlayWaitingDisplays = Set(DisplayCatalog.current().map(\.id))
+    }
+
+    /// Puts the audience output full screen on a Mac screen, usually an AirPlay screen. NDI outputs are left alone.
+    func attachAirPlay(displayID: String) {
+        guard let display = DisplayCatalog.current().first(where: { $0.id == displayID }) else {
+            statusLine = "That screen is not connected."
+            return
+        }
+        if let index = outputs.firstIndex(where: { $0.kind == .airPlay }) {
+            outputs[index].displayUUID = display.id
+            outputs[index].enabled = true
+            outputs[index].name = "AirPlay: \(display.name)"
+        } else {
+            var output = make("AirPlay: \(display.name)", .airPlay, presets[0], alpha: false, mark: false, source: "AirPlay")
+            output.displayUUID = display.id
+            outputs.append(output)
+        }
+        airPlayWaitingDisplays = nil
+        saveConfig()
+        displays = DisplayCatalog.current()
+        windows.sync(outputs: outputs, displays: displays, surface: { self.compositor.previewSurface(id: $0) })
+        publishSnapshot()
+        statusLine = "Audience output is on \(display.name)."
+    }
+
     func displaysChanged() {
         let online = DisplayCatalog.current().filter { !simulatedOfflineDisplays.contains($0.id) }
+        if let before = airPlayWaitingDisplays, let joined = AirPlayAttach.newScreen(before: before, now: online.map(\.fact)) {
+            attachAirPlay(displayID: joined.id)
+        }
         let missing = outputs.filter { output in
             guard output.kind == .physicalDisplay, let uuid = output.displayUUID, !uuid.isEmpty else { return false }
             return !online.contains { $0.id == uuid }

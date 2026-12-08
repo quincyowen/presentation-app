@@ -65,7 +65,8 @@ struct AirPlaySheet: View {
                     if scan.state == .none {
                         note = "No AirPlay screens were found, so there is nothing to choose."
                     } else if picker.present() {
-                        note = "Pick a screen in the menu. Nothing is contacted until you choose it."
+                        engine.beginAirPlayWatch()
+                        note = "Pick a screen in the menu. When it joins as a display, the audience output goes on it."
                     } else {
                         note = "The system AirPlay menu would not open. Use the AirPlay button beside this one."
                     }
@@ -78,6 +79,25 @@ struct AirPlaySheet: View {
             }
             if !note.isEmpty {
                 Text(note).font(.callout).foregroundStyle(.orange)
+            }
+            let screens = AirPlayAttach.externalScreens(engine.displays.map(\.fact))
+            if !screens.isEmpty {
+                Divider()
+                Text("Connected screens").font(.headline)
+                ForEach(screens, id: \.id) { screen in
+                    HStack {
+                        Text(screen.name)
+                        Spacer()
+                        if engine.outputs.contains(where: { $0.kind == .airPlay && $0.enabled && $0.displayUUID == screen.id }) {
+                            Text("Audience output is here").foregroundStyle(.green)
+                        } else {
+                            Button("Show audience output here") { engine.attachAirPlay(displayID: screen.id) }
+                        }
+                    }
+                }
+                Text("If the screen mirrors this Mac, choose Use As Separate Display in Control Center > Screen Mirroring.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Text("Nothing is contacted until you choose a screen. Use Close or Esc to leave.")
                 .font(.caption)

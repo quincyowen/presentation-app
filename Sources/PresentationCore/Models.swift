@@ -135,6 +135,13 @@ public struct RGBAColor: Codable, Equatable {
     public var b: Double
     public var a: Double
 
+    public init(r: Double, g: Double, b: Double, a: Double) {
+        self.r = r
+        self.g = g
+        self.b = b
+        self.a = a
+    }
+
     public static let clear = RGBAColor(r: 0, g: 0, b: 0, a: 0)
     public static let black = RGBAColor(r: 0, g: 0, b: 0, a: 1)
     public static let white = RGBAColor(r: 1, g: 1, b: 1, a: 1)
