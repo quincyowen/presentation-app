@@ -86,14 +86,14 @@ struct OperatorView: View {
         .frame(minWidth: 1180, minHeight: 760)
         .background(BoothPalette.canvas)
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showAdd) { AddOutputSheet(engine: engine) }
-        .sheet(isPresented: $showSetup) { setupSheet }
-        .sheet(isPresented: $showPairing) { PairingSheet(engine: engine) }
-        .sheet(isPresented: $showPlanningCenter) { PlanningCenterSheet(engine: engine) }
-        .sheet(isPresented: $showEditors) { EditorsSheet(engine: engine) }
-        .sheet(isPresented: $showSongEditor) { SongEditorSheet(engine: engine) }
-        .sheet(isPresented: $showAirPlay) { AirPlaySheet(engine: engine) }
-        .sheet(isPresented: $showShortcuts) { ShortcutsSheet() }
+        .sheet(isPresented: $showAdd) { AddOutputSheet(engine: engine).dismissibleSheet() }
+        .sheet(isPresented: $showSetup) { setupSheet.dismissibleSheet() }
+        .sheet(isPresented: $showPairing) { PairingSheet(engine: engine).dismissibleSheet() }
+        .sheet(isPresented: $showPlanningCenter) { PlanningCenterSheet(engine: engine).dismissibleSheet() }
+        .sheet(isPresented: $showEditors) { EditorsSheet(engine: engine).dismissibleSheet() }
+        .sheet(isPresented: $showSongEditor) { SongEditorSheet(engine: engine).dismissibleSheet() }
+        .sheet(isPresented: $showAirPlay) { AirPlaySheet(engine: engine).dismissibleSheet() }
+        .sheet(isPresented: $showShortcuts) { ShortcutsSheet().dismissibleSheet() }
         .onAppear {
             audience.open()
             audience.sync(audienceModel, surface: engine.motionSurface())
@@ -166,13 +166,13 @@ struct OperatorView: View {
             logoPath: engine.catalog.logoPath,
             placement: engine.logoPlacement,
             backgroundScale: engine.liveMediaItem()?.settings.scale.rawValue ?? "fill",
-            solidBackground: engine.catalog.solidBackground == true
+            live: engine.liveBackground()
         )
     }
 
     private var audienceModel: AudienceModel {
         var model = liveModel
-        model.usesLiveMotion = engine.motionBackgroundActive
+        model.usesLiveMotion = engine.liveBackground().isVideo && !engine.cleared.contains(.background)
         return model
     }
 
@@ -274,14 +274,9 @@ struct OperatorView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
-            HStack {
-                Spacer()
-                Button("Close") { showSetup = false }
-                    .keyboardShortcut(.cancelAction)
-            }
         }
         .padding(20)
-        .frame(width: 560, height: 460)
+        .frame(width: 560, height: 480)
         .preferredColorScheme(.dark)
     }
 }

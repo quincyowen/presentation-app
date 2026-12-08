@@ -74,8 +74,9 @@ enum BoothBuilder {
         return (.black, .black)
     }
 
-    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil, placement: LogoPlacement? = nil, backgroundScale: String = "fill", solidBackground: Bool = false) -> AudienceModel {
-        let colors = background(in: catalog)
+    static func liveModel(catalog: SongCatalog, session: OperatorSession, backgroundPath: String? = nil, logoPath: String? = nil, placement: LogoPlacement? = nil, backgroundScale: String = "fill", live: LiveBackground? = nil) -> AudienceModel {
+        let colors = live.map { ($0.top, $0.bottom) } ?? background(in: catalog)
+        let backgroundPath = live != nil ? live?.mediaPath : backgroundPath
         let blackout = LayerKind.stackOrder.allSatisfy { session.cleared.contains($0) }
         let slide = session.liveSlide
         let look = placement ?? .legacyCenter
@@ -96,7 +97,7 @@ enum BoothBuilder {
             logoOpacity: look.opacity,
             logoFade: session.showingLogo ? look.fadeIn : look.fadeOut,
             backgroundScale: backgroundScale,
-            usesLiveMotion: backgroundPath == nil && !blackout && !session.cleared.contains(.background) && !solidBackground,
+            usesLiveMotion: (live?.isVideo ?? false) && !blackout && !session.cleared.contains(.background),
             blackout: blackout,
             placeholder: ""
         )

@@ -1,11 +1,13 @@
 import AppKit
 import PresentationCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Background / Media layer on the Show screen: what is live, a bin of choices, one click to go live.
 struct BackgroundLayerView: View {
     @ObservedObject var engine: Engine
     @State private var thumbnails: [String: NSImage] = [:]
+    @State private var dropTargeted = false
 
     var body: some View {
         let state = engine.backgroundLayerState()
@@ -28,9 +30,12 @@ struct BackgroundLayerView: View {
                         .clipShape(Capsule())
                 }
                 Spacer()
-                Text("Click a background to put it live")
+                Text("Click to go live. Drop images or videos here.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Button("Import media…") { importMedia() }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Import media")
                 Button("Clear Background") { engine.clearBackground() }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Clear Background")
@@ -44,18 +49,6 @@ struct BackgroundLayerView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(tile.kindLabel) background \(tile.title)\(tile.isLive ? ", live" : "")")
                     }
-                    if !tiles.contains(where: { $0.kind == .image || $0.kind == .video }) {
-                        VStack(spacing: 6) {
-                            Text("No images or videos yet.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button("Import media…") { importMedia() }
-                                .buttonStyle(.bordered)
-                        }
-                        .frame(width: 180, height: 104)
-                        .background(Color.white.opacity(0.04))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
                 }
                 .padding(.vertical, 2)
             }
@@ -63,6 +56,13 @@ struct BackgroundLayerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color.black.opacity(0.35))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Color.accentColor, lineWidth: dropTargeted ? 3 : 0)
+        )
+        .onDrop(of: [UTType.fileURL], isTargeted: $dropTargeted) { providers in
+            handleDrop(providers)
+        }
         .onAppear { loadThumbnails(tiles) }
         .onChange(of: tiles.map { $0.thumbnailPath ?? "" }) { _, _ in loadThumbnails(tiles) }
     }
@@ -137,14 +137,37 @@ struct BackgroundLayerView: View {
         thumbnails[path]
     }
 
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                var url: URL?
+                if let data = item as? Data { url = URL(dataRepresentation: data, relativeTo: nil) }
+                else if let u = item as? URL { url = u }
+                if let url { lock.lock(); urls.append(url); lock.unlock() }
+            }
+        }
+        group.notify(queue: .main) {
+            guard !urls.isEmpty else { return }
+            let count = engine.importBackgroundMedia(urls: urls)
+            if count == 0 { engine.statusLine = "No images or videos found in what you dropped." }
+        }
+        return true
+    }
+
     private func importMedia() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.message = "Choose images or videos for the background."
+        panel.allowedContentTypes = [.image, .movie, .mpeg4Movie, .quickTimeMovie, .heic, .jpeg, .png]
+        panel.message = "Choose images or videos (mp4, mov, m4v, jpg, png, heic) for the background."
         if panel.runModal() == .OK {
-            engine.importMedia(urls: panel.urls)
+            engine.importBackgroundMedia(urls: panel.urls)
         }
     }
 }

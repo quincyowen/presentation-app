@@ -36,6 +36,13 @@ final class AppModel: ObservableObject {
             FileHandle.standardOutput.write(Data((report + "\n").utf8))
             exit(0)
         }
+        if let directory = BackgroundSelfTest.directory() {
+            engine = nil
+            error = nil
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            BackgroundSelfTest.start(directory: directory)
+            return
+        }
         if let directory = SnapshotLaunch.directory() {
             engine = nil
             error = nil

@@ -3,7 +3,6 @@ import Foundation
 /// What kind of background a choice in the Background / Media panel is.
 public enum BackgroundChoiceKind: String, Equatable, Sendable {
     case color
-    case motion
     case image
     case video
 }
@@ -33,7 +32,6 @@ public struct BackgroundChoiceTile: Equatable, Identifiable {
     public var kindLabel: String {
         switch kind {
         case .color: return "Color"
-        case .motion: return "Motion"
         case .image: return "Image"
         case .video: return "Video"
         }
@@ -65,22 +63,16 @@ public struct BackgroundLayerState: Equatable {
     public var mediaName: String?
     public var mediaIsVideo: Bool
     /// The operator picked a plain color background.
-    public var solidColor: Bool
     public var colorName: String?
     public var colorID: String?
-    public var motionName: String
-    public var motionID: String
 
-    public init(cleared: Bool, mediaPath: String? = nil, mediaName: String? = nil, mediaIsVideo: Bool = false, solidColor: Bool = false, colorName: String? = nil, colorID: String? = nil, motionName: String = "", motionID: String = "") {
+    public init(cleared: Bool, mediaPath: String? = nil, mediaName: String? = nil, mediaIsVideo: Bool = false, colorName: String? = nil, colorID: String? = nil) {
         self.cleared = cleared
         self.mediaPath = mediaPath
         self.mediaName = mediaName
         self.mediaIsVideo = mediaIsVideo
-        self.solidColor = solidColor
         self.colorName = colorName
         self.colorID = colorID
-        self.motionName = motionName
-        self.motionID = motionID
     }
 }
 
@@ -112,24 +104,18 @@ public enum BackgroundLayerPanel {
             if !name.isEmpty { return name }
             return (path as NSString).lastPathComponent
         }
-        if state.solidColor {
-            let name = state.colorName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return name.isEmpty ? "Color" : name
-        }
-        let motion = state.motionName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return motion.isEmpty ? "None" : motion
+        let name = state.colorName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "None" : name
     }
 
-    /// Tiles in display order: colors, motion looks, then media images and videos.
+    /// Tiles in display order: colors (Black first), then the operator's images and videos.
     public static func tiles(
         state: BackgroundLayerState,
         colors: [GradientBackground],
-        motionLooks: [(id: String, name: String, top: RGBAColor, bottom: RGBAColor)],
         media: [BackgroundMediaChoice]
     ) -> [BackgroundChoiceTile] {
         let mediaLive = !state.cleared && !(state.mediaPath ?? "").isEmpty
-        let colorLive = !state.cleared && !mediaLive && state.solidColor
-        let motionLive = !state.cleared && !mediaLive && !state.solidColor
+        let colorLive = !state.cleared && !mediaLive
         var tiles: [BackgroundChoiceTile] = colors.map { color in
             BackgroundChoiceTile(
                 id: "color:\(color.id)",
@@ -138,16 +124,6 @@ public enum BackgroundLayerPanel {
                 isLive: colorLive && color.id == state.colorID,
                 top: color.top,
                 bottom: color.bottom
-            )
-        }
-        tiles += motionLooks.map { look in
-            BackgroundChoiceTile(
-                id: "motion:\(look.id)",
-                title: look.name,
-                kind: .motion,
-                isLive: motionLive && look.id == state.motionID,
-                top: look.top,
-                bottom: look.bottom
             )
         }
         tiles += media.map { item in

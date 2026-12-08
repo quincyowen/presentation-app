@@ -3,11 +3,6 @@ import Foundation
 import PresentationCore
 
 extension Engine {
-    /// Generated motion draws only when nothing else owns the background layer.
-    var motionBackgroundActive: Bool {
-        liveBackgroundPath() == nil && !cleared.contains(.background) && catalog.solidBackground != true
-    }
-
     private var liveSlideID: String? {
         plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].id.uuidString : nil
     }
@@ -16,52 +11,27 @@ extension Engine {
         plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex].itemIndex : nil
     }
 
-    /// Removes the image or video background from the live slide and its item, so a color or motion look shows.
-    private func removeLiveMediaBackground() {
-        var next = catalog
-        if let slideID = liveSlideID { next.slideMedia?[slideID] = nil }
-        if let item = liveItemIndex, next.order.indices.contains(item) { next.order[item].mediaPath = nil }
-        catalog = next
-    }
-
-    private func saveCatalogQuietly() {
-        try? SongCatalogStore.save(catalog)
-    }
-
-    /// One click on a tile in the Background / Media panel puts that background live.
+    /// One click on a tile in the Background / Media strip puts that background live on every output.
     func chooseBackgroundTile(_ tileID: String) {
-        cleared.remove(.background)
-        if tileID.hasPrefix("color:") {
-            let id = String(tileID.dropFirst("color:".count))
-            guard catalog.backgrounds.contains(where: { $0.id == id }) else { return }
-            removeLiveMediaBackground()
-            var next = catalog
-            next.activeBackgroundID = id
-            next.solidBackground = true
-            catalog = next
-            applyCatalogBackground()
-            saveCatalogQuietly()
-        } else if tileID.hasPrefix("motion:") {
-            let look = String(tileID.dropFirst("motion:".count))
-            removeLiveMediaBackground()
-            var next = catalog
-            next.solidBackground = false
-            catalog = next
-            setMotion(look: look, speed: MotionResolver.current(catalog: catalog, itemIndex: liveItemIndex).speed, scope: "item")
-            saveCatalogQuietly()
-        } else if tileID.hasPrefix("media:") {
-            let id = String(tileID.dropFirst("media:".count))
-            guard liveItemIndex != nil || liveSlideID != nil else {
-                statusLine = "Add a slide to the service before using a media background."
-                return
-            }
-            do {
-                _ = try mediaLibrary.setBackground(itemID: id, orderIndex: liveItemIndex, slideID: liveSlideID)
-            } catch {
-                statusLine = error.localizedDescription
-                return
-            }
+        let choices = backgroundMediaChoices()
+        if tileID.hasPrefix("media:"), liveItemIndex == nil, liveSlideID == nil {
+            statusLine = "Add a slide to the service before using a media background."
+            return
         }
+        guard let next = BackgroundResolver.choosing(
+            tileID: tileID,
+            catalog: catalog,
+            itemIndex: liveItemIndex,
+            slideID: liveSlideID,
+            mediaPath: { id in choices.first { $0.id == id }?.path }
+        ) else {
+            statusLine = "That background is not available."
+            return
+        }
+        catalog = next
+        try? SongCatalogStore.save(catalog)
+        cleared.remove(.background)
+        applyCatalogBackground()
         statusLine = BackgroundLayerPanel.liveLabel(backgroundLayerState())
         publishSnapshot()
         objectWillChange.send()
@@ -82,29 +52,29 @@ extension Engine {
     }
 
     func backgroundLayerState() -> BackgroundLayerState {
-        let path = liveBackgroundPath()
-        let mediaItem = path.flatMap { p in backgroundMediaChoices().first { $0.path == p } }
-        let itemIndex = liveItemIndex
-        let motion = MotionResolver.current(catalog: catalog, itemIndex: itemIndex)
-        let color = catalog.activeBackground
+        let live = liveBackground()
+        let choices = backgroundMediaChoices()
+        let media = live.mediaPath.flatMap { p in choices.first { $0.path == p } }
+        var colorID: String?
+        var colorName: String?
+        if case .color(let id) = live.source {
+            colorID = id
+            colorName = BackgroundResolver.colors(in: catalog).first { $0.id == id }?.name
+        }
         return BackgroundLayerState(
-            cleared: cleared.contains(.background),
-            mediaPath: path,
-            mediaName: mediaItem?.name,
-            mediaIsVideo: mediaItem?.isVideo ?? (path.map(MediaKind.isVideo) ?? false),
-            solidColor: catalog.solidBackground == true,
-            colorName: color?.name,
-            colorID: color?.id,
-            motionName: MotionLibrary.info(motion.look).name,
-            motionID: motion.look
+            cleared: live.source == .none,
+            mediaPath: live.mediaPath,
+            mediaName: media?.name,
+            mediaIsVideo: live.isVideo,
+            colorName: colorName,
+            colorID: colorID
         )
     }
 
     func backgroundLayerTiles() -> [BackgroundChoiceTile] {
         BackgroundLayerPanel.tiles(
             state: backgroundLayerState(),
-            colors: catalog.backgrounds,
-            motionLooks: MotionLibrary.looks.map { (id: $0.id, name: $0.name, top: $0.primary, bottom: $0.secondary) },
+            colors: BackgroundResolver.colors(in: catalog),
             media: backgroundMediaChoices()
         )
     }
@@ -116,5 +86,13 @@ extension Engine {
             hasSlide: !plan.slides.isEmpty,
             logoShowing: showingLogo
         )
+    }
+
+    /// Imports files or folders chosen with the picker or dropped on the strip. Returns how many files came in.
+    @discardableResult
+    func importBackgroundMedia(urls: [URL]) -> Int {
+        let before = mediaLibrary.snapshot().items.count
+        importMedia(urls: urls)
+        return max(0, mediaLibrary.snapshot().items.count - before)
     }
 }

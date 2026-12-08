@@ -3,16 +3,18 @@ import PresentationCore
 import Security
 
 extension Engine {
+    func liveBackground() -> LiveBackground {
+        let slide = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex] : nil
+        return BackgroundResolver.resolve(
+            catalog: catalog,
+            itemIndex: slide?.itemIndex,
+            slideID: slide?.id.uuidString,
+            cleared: cleared.contains(.background)
+        )
+    }
+
     func liveBackgroundPath() -> String? {
-        guard let slide = plan.slides.indices.contains(liveIndex) ? plan.slides[liveIndex] : nil else { return nil }
-        if cleared.contains(.background) { return nil }
-        if let override = catalog.slideMedia?[slide.id.uuidString], FileManager.default.fileExists(atPath: override) {
-            return override
-        }
-        guard catalog.order.indices.contains(slide.itemIndex) else { return nil }
-        let path = catalog.order[slide.itemIndex].mediaPath
-        if let path, FileManager.default.fileExists(atPath: path) { return path }
-        return nil
+        liveBackground().mediaPath
     }
 
     func apiApplyLyricRules(_ body: [String: Any]) throws -> [String: Any] {

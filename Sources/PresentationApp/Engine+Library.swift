@@ -91,9 +91,9 @@ extension Engine {
     }
 
     func applyCatalogBackground() {
-        guard let background = catalog.activeBackground else { return }
-        styles.backgroundColor = background.bottom
-        styles.screenColor = background.top
+        let colors = liveBackground()
+        styles.screenColor = colors.top
+        styles.backgroundColor = colors.bottom
     }
 
     private func persistCatalog(status: String) {

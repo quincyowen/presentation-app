@@ -396,10 +396,14 @@ final class Compositor {
     }
 
     private func refreshBackground(_ frame: RenderSnapshot) {
-        guard !frame.backgroundCleared else { return }
+        guard !frame.backgroundCleared else {
+            backgroundToken = ""
+            return
+        }
         let video = frame.backgroundMediaPath.map(MediaKind.isVideo) == true
         let slideVideo = frame.slideImagePath.map(MediaKind.isVideo) == true && !frame.slideCleared
         if video, !slideVideo, let path = frame.backgroundMediaPath {
+            backgroundToken = ""
             let playing = !frame.backgroundStill && frame.backgroundTransport == "playing"
             media?.apply(
                 path: path,

@@ -81,6 +81,25 @@ public struct MediaAsset: Codable, Equatable, Identifiable {
     public var isVideo: Bool { kind == "video" }
 }
 
+public struct LiveBackgroundChoice: Codable, Equatable {
+    public enum Kind: String, Codable, Equatable {
+        case color
+        case media
+    }
+
+    public var kind: Kind
+    /// Color id or media item id.
+    public var id: String
+    /// Media file for `.media`.
+    public var mediaPath: String?
+
+    public init(kind: Kind, id: String, mediaPath: String? = nil) {
+        self.kind = kind
+        self.id = id
+        self.mediaPath = mediaPath
+    }
+}
+
 public struct SongCatalog: Codable, Equatable {
     public var organizationName: String
     public var serviceTitle: String
@@ -95,10 +114,11 @@ public struct SongCatalog: Codable, Equatable {
     public var slideMedia: [String: String]?
     /// Motion background used when a song or item does not set its own.
     public var motionDefault: MotionChoice?
-    /// True when the operator picked a plain color background, so generated motion stays off.
-    public var solidBackground: Bool?
+    /// The background the operator picked in the Background / Media strip. It applies to the whole service,
+    /// above any per-song or per-item motion look, until another one is picked.
+    public var liveBackground: LiveBackgroundChoice?
 
-    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil, motionDefault: MotionChoice? = nil, solidBackground: Bool? = nil) {
+    public init(organizationName: String, serviceTitle: String, songs: [CatalogSong], backgrounds: [GradientBackground], order: [ServiceOrderItem], activeBackgroundID: String, seeded: Bool, logoPath: String? = nil, media: [MediaAsset]? = nil, slideMedia: [String: String]? = nil, motionDefault: MotionChoice? = nil, liveBackground: LiveBackgroundChoice? = nil) {
         self.organizationName = organizationName
         self.serviceTitle = serviceTitle
         self.songs = songs
@@ -110,7 +130,7 @@ public struct SongCatalog: Codable, Equatable {
         self.media = media
         self.slideMedia = slideMedia
         self.motionDefault = motionDefault
-        self.solidBackground = solidBackground
+        self.liveBackground = liveBackground
     }
 
     public static func empty() -> SongCatalog {
